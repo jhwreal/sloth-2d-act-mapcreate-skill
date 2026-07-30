@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sloth 2D ACT Map Creator"
+  short_description: "结合世界观、杂兵与 Boss 自动生成 Godot 2D ACT"
+  default_prompt: "Use $sloth-2d-act-mapcreate-skill to read the target game world, player verbs, grunt roster, and Boss design, then automatically generate and validate an original Godot 2D ACT using only abstract lessons from classic levels."
