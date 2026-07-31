@@ -44,6 +44,10 @@ For every generation, redesign, rebuild, or greybox request:
      --output <package>/scene_preview.html
    ```
 
+   Add `--player-sprite <small-authorized-image>` when a static character proxy
+   improves scale or composition review. For a multi-chapter or long-level scope,
+   first read `campaign-html-preview.md` and author campaign review metadata.
+
 7. Set the manifest preview status to `ready_for_review`, validate with `--phase preview`, and inspect the HTML.
 8. Give the user a clickable local HTML file and a short list of decisions to review.
 9. Stop. Do not create or modify Godot scene/data/runtime files in the turn that first presents that revision.
@@ -83,9 +87,11 @@ act_id
 title
 revision
 selected_candidate_id
+review
 player
 camera
 candidates
+campaign (required for campaign review mode)
 ```
 
 Each candidate contains:
@@ -123,6 +129,34 @@ The bundled template provides:
 - current-cell purpose, decision, teaching stage, pressure, story beat, and landmark;
 - selected candidate and preview SHA-256;
 - copyable approval text.
+- a browser-local audit worksheet keyed by preview SHA-256;
+- configurable design checks, per-scope conclusion and notes;
+- next-unreviewed navigation, structure counts, and text feedback export;
+
+For a long level or campaign it also provides:
+
+- chapter strip and direct chapter jump;
+- automatic main-route tour with selectable speed;
+- an in-chapter position scrubber;
+- active-chapter overview instead of an unreadably compressed campaign overview;
+- chapter focus, scene direction, silhouette, ability state, and progress;
+- an optional embedded static player image with a visible collider overlay.
+
+The reviewer must be able to reach any chapter in no more than two deliberate
+interactions. See `campaign-html-preview.md` for the data and browser contract.
+
+When comparing candidates, preserve the active chapter and relative route position so
+the reviewer sees an equivalent scope rather than restarting at the entrance. Store
+worksheet records separately from preview data under `data SHA-256 × candidate ×
+chapter/ACT`. Browser storage may preserve them across reloads; an in-memory fallback
+must still work when `file://` or privacy settings disable storage. Never send records
+over the network.
+
+Default checks cover route/exit readability, spatial identity, encounter-terrain
+decisions, camera fairness, pacing/recovery, and real player abilities. A project may
+replace them through `review.checks`, using stable unique IDs and nonempty labels. Let
+the reviewer mark each scope pending, passed, or changes requested and copy one bounded
+feedback report containing the exact candidate, revision, and data hash.
 
 Extend the HTML when the level requires wall jump, dash, climb, moving platforms, switches, destructibles, water, gravity changes, escort behavior, or other design-critical interaction. A generic walk-and-jump preview is insufficient when it hides the main design risk.
 
@@ -145,6 +179,7 @@ Before presenting the preview, verify:
 - the selected grunts produce different decisions, not only different coordinates;
 - the user can identify entrance, playable surface, immediate decision, danger, landmark, and exit without reading the design documents;
 - each region has a distinct gameplay silhouette, not only a different texture or background;
+- each campaign chapter has a materially distinct traversal `form`; repeated terrain skeletons with renamed scenery fail review;
 - the climax uses previously established verbs and rules;
 - the post-climax route, exit, and narrative payoff are present.
 
@@ -173,6 +208,11 @@ design_preview.user_approval.evidence
 ```
 
 Valid evidence is an explicit user message or task-turn reference approving the presented revision. The agent cannot self-approve. A score, validator pass, reviewer result, previous ACT approval, silence, “automatic,” or authorization to edit the repository is not design approval.
+
+Per-scope worksheet passes are prerequisites for the template's copy-approval shortcut,
+but they are not approval themselves. Notes and exported feedback do not modify the
+preview-data hash. A “changes requested” record should be copied back to the agent and
+resolved in design data before another approval attempt.
 
 When the user's response is ambiguous, remain at the preview gate and ask one concise approval question. Do not continue editing Godot while waiting.
 
@@ -212,6 +252,9 @@ Before presenting:
 - CLI validation recomputes the JSON hash and confirms that the HTML embeds the current data rather than an older revision;
 - preview-phase validation has zero errors;
 - the HTML opens offline and controls work;
+- for long scopes, chapter jump, auto-tour, speed, scrubber, active-chapter overview, and static-player/fallback rendering work in an actual browser;
+- candidate switching preserves the active scope and relative progress;
+- checklist changes, pass/change conclusions, notes, next-unreviewed navigation, local reload persistence when available, feedback export, and incomplete-audit approval blocking work;
 - the SHA-256 shown in the HTML matches the renderer output.
 
 Present:

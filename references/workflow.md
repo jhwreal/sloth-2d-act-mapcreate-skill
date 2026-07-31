@@ -43,6 +43,7 @@ Record:
 - current formal scene and data when present, plus the protected generated/redesign output;
 - whether the request concerns one slice, one ACT, or a campaign;
 - whether “current” means the default launch, a selected chapter/ACT, or every campaign chapter;
+- whether the preview needs the long-level review profile because it contains multiple named stages or more than roughly six viewports;
 - target player age and accessibility constraints;
 - world/background, grunt, and Boss source authority;
 - reference materials and their provenance;
@@ -261,13 +262,16 @@ The untouched scaffold must fail with `plan.scaffold_incomplete`. An authored pl
 
 ## 8. Phase 6 — interactive HTML design preview and user approval
 
-Read `html-preview-gate.md`. Author `scene_preview_data.json` from the selected candidate and measured player envelope, then render the standalone preview:
+Read `html-preview-gate.md`. For multiple chapters/stages or a route longer than roughly six viewports, also read `campaign-html-preview.md`. Author `scene_preview_data.json` from the selected candidate and measured player envelope, then render the standalone preview:
 
 ```bash
 python3 <skill-dir>/scripts/act_map_tool.py preview \
   --data <package>/scene_preview_data.json \
   --output <package>/scene_preview.html
 ```
+
+Optionally add `--player-sprite <small-authorized-image>` to embed a static review
+proxy. This does not replace measured collider or movement data.
 
 The selected candidate preview must cover every cell and simulate:
 
@@ -280,6 +284,15 @@ The selected candidate preview must cover every cell and simulate:
 - selected grunt encounters when present;
 - Boss arena and response loop when present.
 
+For a long or campaign preview, also require:
+
+- one-click chapter selection, automatic main-route tour, selectable speed, and in-chapter scrubbing;
+- active-chapter overview rather than an unreadably compressed whole-campaign view;
+- a distinct traversal `form`, palette, landmark, scene note, review focus, and available-ability state for every chapter;
+- exact one-time assignment of every selected cell to a chapter;
+- browser exercise of chapter switching, tour, speed, scrubber, candidate reset, static-player/fallback rendering, and console output.
+- browser exercise of the structured audit worksheet: same-position candidate comparison, checks, notes, conclusions, next-unreviewed navigation, feedback export, local persistence when available, and approval-copy blocking while the recommended candidate remains incomplete.
+
 Set `design_preview.authored` true, `status` to `ready_for_review`, fill the selected candidate, cell IDs, simulated systems, paths, and preview-data SHA-256, and keep user approval false. Validate:
 
 ```bash
@@ -289,7 +302,10 @@ python3 <skill-dir>/scripts/act_map_tool.py validate \
   --report <package>/preview_validation_report.md
 ```
 
-Inspect the HTML, present it to the user, and stop. Do not create or modify Godot scene/data/runtime files in the same turn that first presents a preview revision.
+Inspect the HTML, present it to the user, and stop. Ask the user to use the worksheet or
+return equivalent candidate/chapter-specific feedback. Treat copied review feedback as
+changes requested, not as approval. Do not create or modify Godot scene/data/runtime
+files in the same turn that first presents a preview revision.
 
 If the user requests changes, set `status` to `changes_requested`, revise the plan and preview, regenerate the hash, reset approval, and present the new revision. Begin Phase 7 only when the user explicitly approves the current candidate and hash. Record `approved_by: "user"` plus the approval evidence. Silence, automatic mode, validator success, or the agent's own score is not approval.
 

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import hashlib
 import json
@@ -75,6 +76,34 @@ PREVIEW_TEMPLATE_PATH = (
 )
 PREVIEW_DATA_MARKER = "__ACT_PREVIEW_DATA_JSON__"
 PREVIEW_HASH_MARKER = "__ACT_PREVIEW_DATA_SHA256__"
+PREVIEW_SPRITE_MARKER = "__ACT_PREVIEW_PLAYER_SPRITE_DATA_URI__"
+MAX_PREVIEW_SPRITE_BYTES = 5 * 1024 * 1024
+DEFAULT_REVIEW_CHECKS = (
+    {
+        "id": "route_readability",
+        "label": "入口、主路线、可选路线与出口在行动前可读",
+    },
+    {
+        "id": "spatial_identity",
+        "label": "空间骨架、地标和场景语义形成独立身份",
+    },
+    {
+        "id": "encounter_decision",
+        "label": "杂兵、危险与地形共同产生真实玩家决策",
+    },
+    {
+        "id": "camera_fairness",
+        "label": "镜头在不可撤销动作前展示落点与关键威胁",
+    },
+    {
+        "id": "pacing_recovery",
+        "label": "教学、压力、恢复、检查点和高潮节奏成立",
+    },
+    {
+        "id": "ability_truth",
+        "label": "所有教学与应对都来自当前游戏真实能力",
+    },
+)
 
 
 class ToolError(Exception):
@@ -2631,6 +2660,13 @@ def _build_preview_scaffold_data(
         "title": "%s HTML design preview" % act_id,
         "revision": "draft-01",
         "selected_candidate_id": "",
+        "review": {
+            "mode": "act",
+            "auto_tour": True,
+            "tour_speeds": [1, 2, 4, 6],
+            "default_tour_speed": 4,
+            "checks": [dict(item) for item in DEFAULT_REVIEW_CHECKS],
+        },
         "player": {
             "width": 0.0,
             "height": 0.0,
@@ -2710,6 +2746,208 @@ def _build_preview_scaffold_data(
     }
 
 
+def _validate_preview_review_config(data: Dict[str, Any]) -> None:
+    review = data.get("review")
+    if review is None:
+        return
+    if not isinstance(review, dict):
+        raise ToolError("preview data review must be an object")
+    if review.get("mode") not in ("act", "campaign"):
+        raise ToolError("preview review mode must be act or campaign")
+    if review.get("mode") == "campaign" and not isinstance(data.get("campaign"), dict):
+        raise ToolError("preview campaign review mode requires campaign data")
+    if not isinstance(review.get("auto_tour"), bool):
+        raise ToolError("preview review auto_tour must be a boolean")
+    checks = review.get("checks")
+    if checks is not None:
+        if not isinstance(checks, list) or not checks or len(checks) > 12:
+            raise ToolError("preview review checks must contain 1 to 12 items")
+        seen_check_ids: Set[str] = set()
+        for index, check in enumerate(checks):
+            if not isinstance(check, dict):
+                raise ToolError("preview review check %d must be an object" % index)
+            check_id = check.get("id")
+            label = check.get("label")
+            if (
+                not isinstance(check_id, str)
+                or not STABLE_ID_RE.fullmatch(check_id)
+            ):
+                raise ToolError("preview review check %d id must be stable" % index)
+            if check_id in seen_check_ids:
+                raise ToolError("duplicate preview review check id: %s" % check_id)
+            if not isinstance(label, str) or not label.strip():
+                raise ToolError("preview review check %d label must be nonempty" % index)
+            seen_check_ids.add(check_id)
+    speeds = review.get("tour_speeds")
+    if (
+        not isinstance(speeds, list)
+        or not speeds
+        or any(
+            not _is_number(value) or float(value) <= 0.0 or float(value) > 12.0
+            for value in speeds
+        )
+    ):
+        raise ToolError(
+            "preview review tour_speeds must contain values greater than 0 and at most 12"
+        )
+    if len({float(value) for value in speeds}) != len(speeds):
+        raise ToolError("preview review tour_speeds must be unique")
+    default_speed = review.get("default_tour_speed")
+    if not _is_number(default_speed) or float(default_speed) not in {
+        float(value) for value in speeds
+    }:
+        raise ToolError(
+            "preview review default_tour_speed must be one of tour_speeds"
+        )
+
+
+def _validate_campaign_preview_data(
+    data: Dict[str, Any],
+    selected_candidate: Dict[str, Any],
+) -> None:
+    campaign = data.get("campaign")
+    if campaign is None:
+        return
+    if not isinstance(campaign, dict):
+        raise ToolError("preview data campaign must be an object")
+    title = campaign.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise ToolError("preview campaign title must be nonempty")
+    if campaign.get("review_only") is not True:
+        raise ToolError("preview campaign review_only must be true")
+    review = data.get("review")
+    if isinstance(review, dict) and review.get("mode") != "campaign":
+        raise ToolError("preview review mode must be campaign when campaign data exists")
+
+    chapters = campaign.get("chapters")
+    if not isinstance(chapters, list) or len(chapters) < 2:
+        raise ToolError("preview campaign must contain at least two chapters")
+    seen_indices: Set[int] = set()
+    seen_cell_ids: Set[str] = set()
+    forms: Set[str] = set()
+    previous_end: Optional[float] = None
+    previous_index: Optional[int] = None
+    max_end = 0.0
+    chapter_by_cell: Dict[str, int] = {}
+    color_re = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+    for source_index, chapter in enumerate(chapters):
+        prefix = "preview campaign chapter %d" % source_index
+        if not isinstance(chapter, dict):
+            raise ToolError("%s must be an object" % prefix)
+        index = chapter.get("index")
+        if not _is_int(index) or int(index) <= 0:
+            raise ToolError("%s index must be a positive integer" % prefix)
+        chapter_index = int(index)
+        if chapter_index in seen_indices:
+            raise ToolError("duplicate preview campaign chapter index: %d" % chapter_index)
+        if previous_index is not None and chapter_index <= previous_index:
+            raise ToolError("preview campaign chapter indices must be strictly increasing")
+        seen_indices.add(chapter_index)
+        previous_index = chapter_index
+
+        for key in ("title", "short", "form", "landmark", "focus", "ability"):
+            value = chapter.get(key)
+            if not isinstance(value, str) or not value.strip():
+                raise ToolError("%s %s must be nonempty" % (prefix, key))
+        scene_note = chapter.get("scene_note", chapter.get("sceneNote"))
+        if not isinstance(scene_note, str) or not scene_note.strip():
+            raise ToolError("%s scene_note or sceneNote must be nonempty" % prefix)
+        forms.add(str(chapter["form"]).strip().casefold())
+
+        motif = chapter.get("motif")
+        backdrop_shapes = chapter.get("backdrop_shapes")
+        if (
+            (not isinstance(motif, str) or not motif.strip())
+            and (not isinstance(backdrop_shapes, list) or not backdrop_shapes)
+        ):
+            raise ToolError(
+                "%s needs a motif or backdrop_shapes for a readable scene silhouette"
+                % prefix
+            )
+        if backdrop_shapes is not None and not isinstance(backdrop_shapes, list):
+            raise ToolError("%s backdrop_shapes must be a list" % prefix)
+
+        palette = chapter.get("palette")
+        if (
+            not isinstance(palette, list)
+            or len(palette) < 3
+            or len(palette) > 8
+            or any(not isinstance(color, str) or not color_re.fullmatch(color) for color in palette)
+        ):
+            raise ToolError("%s palette must contain 3 to 8 #RRGGBB colors" % prefix)
+
+        start_x = chapter.get("start_x")
+        end_x = chapter.get("end_x")
+        if not _is_number(start_x) or not _is_number(end_x):
+            raise ToolError("%s start_x and end_x must be numeric" % prefix)
+        start = float(start_x)
+        end = float(end_x)
+        if start < 0.0 or end <= start:
+            raise ToolError("%s must have 0 <= start_x < end_x" % prefix)
+        if previous_end is not None and start < previous_end:
+            raise ToolError("preview campaign chapter ranges must not overlap")
+        previous_end = end
+        max_end = max(max_end, end)
+
+        cell_ids = chapter.get("cells")
+        if (
+            not isinstance(cell_ids, list)
+            or not cell_ids
+            or any(
+                not isinstance(cell_id, str)
+                or not STABLE_ID_RE.fullmatch(cell_id)
+                for cell_id in cell_ids
+            )
+        ):
+            raise ToolError("%s cells must contain stable cell IDs" % prefix)
+        for cell_id in cell_ids:
+            if cell_id in seen_cell_ids:
+                raise ToolError("preview campaign cell belongs to multiple chapters: %s" % cell_id)
+            seen_cell_ids.add(cell_id)
+            chapter_by_cell[cell_id] = chapter_index
+
+    minimum_unique_forms = max(2, (len(chapters) * 3 + 3) // 4)
+    if len(forms) < minimum_unique_forms:
+        raise ToolError(
+            "preview campaign chapters need distinct traversal silhouettes; "
+            "at least %d unique form values are required" % minimum_unique_forms
+        )
+
+    selected_cells = selected_candidate.get("cells", [])
+    selected_cell_ids = {
+        cell.get("id")
+        for cell in selected_cells
+        if isinstance(cell, dict) and isinstance(cell.get("id"), str)
+    }
+    if selected_cell_ids != seen_cell_ids:
+        missing = sorted(selected_cell_ids - seen_cell_ids)
+        extra = sorted(seen_cell_ids - selected_cell_ids)
+        details = []
+        if missing:
+            details.append("unassigned: %s" % ", ".join(missing))
+        if extra:
+            details.append("unknown: %s" % ", ".join(extra))
+        raise ToolError(
+            "preview campaign chapter cells must exactly cover the selected candidate (%s)"
+            % "; ".join(details)
+        )
+    for cell in selected_cells:
+        cell_id = cell.get("id")
+        declared_chapter = cell.get("chapter_index")
+        if declared_chapter is not None and (
+            not _is_int(declared_chapter)
+            or int(declared_chapter) != chapter_by_cell.get(cell_id)
+        ):
+            raise ToolError(
+                "preview cell %s chapter_index does not match campaign chapter membership"
+                % cell_id
+            )
+    world_width = float(selected_candidate["world"]["width"])
+    if world_width < max_end:
+        raise ToolError("selected candidate world width does not cover all campaign chapters")
+
+
 def _validate_preview_source_data(data: Any) -> Dict[str, Any]:
     if not isinstance(data, dict):
         raise ToolError("preview data root must be a JSON object")
@@ -2742,6 +2980,22 @@ def _validate_preview_source_data(data: Any) -> Dict[str, Any]:
     for key in ("spawn_x", "spawn_y"):
         if not _is_number(player.get(key)):
             raise ToolError("preview player %s must be numeric" % key)
+    visual_keys = ("visual_frame_width", "visual_frame_height", "visual_scale")
+    if any(key in player for key in visual_keys):
+        for key in visual_keys:
+            value = player.get(key)
+            if not _is_number(value) or float(value) <= 0.0:
+                raise ToolError("preview player %s must be greater than zero" % key)
+    sprite_data_uri = player.get("sprite_data_uri")
+    if sprite_data_uri is not None and (
+        not isinstance(sprite_data_uri, str)
+        or not re.match(r"^data:image/(?:png|jpeg|webp);base64,", sprite_data_uri)
+    ):
+        raise ToolError(
+            "preview player sprite_data_uri must be an embedded PNG, JPEG, or WebP data URI"
+        )
+
+    _validate_preview_review_config(data)
 
     camera = data.get("camera")
     if not isinstance(camera, dict):
@@ -2803,23 +3057,64 @@ def _validate_preview_source_data(data: Any) -> Dict[str, Any]:
         raise ToolError(
             "selected_candidate_id %r does not match a preview candidate" % selected
         )
+    selected_candidate = next(
+        candidate for candidate in candidates if candidate.get("id") == selected
+    )
+    _validate_campaign_preview_data(data, selected_candidate)
     return data
 
 
-def _render_preview_document(data: Dict[str, Any], data_sha256: str) -> str:
+def _load_preview_sprite(path_value: Optional[str]) -> Tuple[str, Optional[str]]:
+    if not path_value:
+        return "", None
+    path = Path(path_value).expanduser()
+    try:
+        payload = path.read_bytes()
+    except FileNotFoundError as exc:
+        raise ToolError("player preview sprite not found: %s" % path) from exc
+    if not payload:
+        raise ToolError("player preview sprite is empty: %s" % path)
+    if len(payload) > MAX_PREVIEW_SPRITE_BYTES:
+        raise ToolError(
+            "player preview sprite exceeds the %d byte limit"
+            % MAX_PREVIEW_SPRITE_BYTES
+        )
+    if payload.startswith(b"\x89PNG\r\n\x1a\n"):
+        media_type = "image/png"
+    elif payload.startswith(b"\xff\xd8\xff"):
+        media_type = "image/jpeg"
+    elif len(payload) >= 12 and payload[:4] == b"RIFF" and payload[8:12] == b"WEBP":
+        media_type = "image/webp"
+    else:
+        raise ToolError("player preview sprite must be PNG, JPEG, or WebP")
+    digest = hashlib.sha256(payload).hexdigest()
+    encoded = base64.b64encode(payload).decode("ascii")
+    return "data:%s;base64,%s" % (media_type, encoded), digest
+
+
+def _render_preview_document(
+    data: Dict[str, Any],
+    data_sha256: str,
+    sprite_data_uri: str = "",
+) -> str:
     try:
         template = PREVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise ToolError(
             "HTML preview template not found: %s" % PREVIEW_TEMPLATE_PATH
         ) from exc
-    if PREVIEW_DATA_MARKER not in template or PREVIEW_HASH_MARKER not in template:
+    if (
+        PREVIEW_DATA_MARKER not in template
+        or PREVIEW_HASH_MARKER not in template
+        or PREVIEW_SPRITE_MARKER not in template
+    ):
         raise ToolError("HTML preview template is missing its data markers")
     serialized = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     serialized = serialized.replace("</", "<\\/")
     return (
         template.replace(PREVIEW_DATA_MARKER, serialized)
         .replace(PREVIEW_HASH_MARKER, data_sha256)
+        .replace(PREVIEW_SPRITE_MARKER, sprite_data_uri)
     )
 
 
@@ -2835,11 +3130,17 @@ def render_preview(args: argparse.Namespace) -> int:
         raise ToolError("invalid UTF-8 JSON preview data: %s" % exc) from exc
     _validate_preview_source_data(data)
     digest = hashlib.sha256(data_bytes).hexdigest()
+    sprite_data_uri, sprite_digest = _load_preview_sprite(args.player_sprite)
     output = Path(args.output).expanduser()
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(_render_preview_document(data, digest), encoding="utf-8")
+    output.write_text(
+        _render_preview_document(data, digest, sprite_data_uri),
+        encoding="utf-8",
+    )
     print("Rendered interactive HTML scene preview: %s" % output)
     print("Preview data SHA-256: %s" % digest)
+    if sprite_digest is not None:
+        print("Static player sprite SHA-256: %s" % sprite_digest)
     print(
         "Show this exact revision to the user. Do not begin Godot implementation "
         "until the user explicitly approves this hash."
@@ -3253,6 +3554,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         required=True,
         help="Output path for the standalone scene_preview.html.",
+    )
+    preview_parser.add_argument(
+        "--player-sprite",
+        help=(
+            "Optional small PNG, JPEG, or WebP static player image embedded only "
+            "as a review proxy."
+        ),
     )
     preview_parser.set_defaults(handler=render_preview)
 

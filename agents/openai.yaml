@@ -1,4 +1,4 @@
 interface:
   display_name: "Sloth 2D ACT Map Creator"
-  short_description: "先用 HTML 预演确认，再生成 Godot 2D ACT"
-  default_prompt: "Use $sloth-2d-act-mapcreate-skill to design an original Godot 2D ACT from the game world, player verbs, grunts, and Boss, render an interactive HTML scene preview for my approval, and only then implement the approved greybox."
+  short_description: "用 HTML 审核工作台确认后再生成 Godot ACT"
+  default_prompt: "Use $sloth-2d-act-mapcreate-skill to design and audit an original Godot 2D ACT or campaign, first giving me an offline HTML review worksheet with fast navigation, per-scope checks, notes, and feedback export, then wait for my approval of the exact hash before implementing the greybox."

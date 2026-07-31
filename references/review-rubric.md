@@ -55,6 +55,7 @@ A candidate is not viable regardless of score when it:
 - labels an enemy or Boss action as a player verb, or calls passive exposition a player tutorial;
 - contradicts Boss arena/lifecycle requirements or first teaches a mandatory response in the lethal fight;
 - has no current interactive HTML preview approval before Godot implementation;
+- repeats one traversal skeleton across campaign chapters while changing only palette, prose, props, or encounter names;
 - uses a partial slice to claim a full ACT.
 
 Repair the highest-scoring viable candidate. Do not select a higher numerical score that fails a critical gate.
@@ -84,6 +85,8 @@ Repair the highest-scoring viable candidate. Do not select a higher numerical sc
 - a tutorial asks for, names, or implies a player action absent from the active build;
 - Godot implementation begins before explicit approval of the current HTML preview hash;
 - world, grunt, or Boss design is replaced by a recognizably reskinned classic structure.
+- a long-level preview makes the reviewer manually traverse the whole route to reach a later chapter, or compresses the campaign until geometry is unreadable;
+- candidate comparison restarts at unrelated positions, or the review surface cannot preserve and export actionable per-scope change requests;
 
 ### P2 — meaningful quality issue
 
@@ -116,6 +119,8 @@ Ask:
 - Does camera or decoration resemble a threat or platform?
 - Can I understand the HTML preview without reading the beat sheet?
 - Does any preview prompt imply an action the player does not possess?
+- Can I reach any campaign chapter immediately and scrub it without replaying earlier chapters?
+- Can I mark this exact scope as passed or needing changes and describe the issue without losing the candidate/hash context?
 
 ### Pass B — ACT designer
 
@@ -132,7 +137,10 @@ Ask:
 - Are Boss responses foreshadowed and arena/lifecycle requirements honored?
 - Is the result original rather than recognizably imitative?
 - Does the HTML preview expose every cell and the real tradeoff, or hide weak design behind prose and art?
+- Does every campaign chapter have a distinct traversal form and scene identity, rather than the same corridor with new dressing?
 - Does Boss foreshadowing teach a response principle without duplicating the full Boss or inventing a player verb?
+- When switching candidates, am I comparing the same chapter and relative route position?
+- Does the exported audit feedback identify every unresolved chapter and unchecked design criterion?
 
 ### Pass C — Godot technical QA
 

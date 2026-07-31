@@ -1,6 +1,6 @@
 ---
 name: sloth-2d-act-mapcreate-skill
-description: Automatically design, generate, redesign, preview, greybox, audit, and validate original Godot 4 2D side-scrolling ACT levels from the target game's world/background, real player verbs, grunt roster, Boss mechanics, and abstract classic-game level grammar. Use when Codex is asked to create a new stage or map from existing game content, improve a weak ACT, turn enemy and Boss designs into terrain/encounter structure, learn teaching/pacing/spatial principles from classics such as Mega Man, Castlevania, or Ninja Gaiden without copying protected expression, measure movement/combat/camera constraints, produce a cell-based beat sheet, build an interactive HTML scene simulation for user design approval before Godot implementation, create a protected data-driven greybox, collect playtest evidence, or verify reachability, fairness, originality, pacing, and visual readability. Includes a project adapter for Star Tide Battle (`age10_ninja_gaiden`).
+description: Design, generate, redesign, audit, preview, greybox, and validate Godot 4 side-scrolling 2D ACT levels and campaigns from the target game's world/background, measured player verbs, grunt roster, Boss mechanics, and abstract classic-game grammar. Use for new or weak stages, long levels, chapters, campaign maps, or reusable map-review templates; turning enemy and Boss behavior into terrain and encounters; learning teaching, pacing, and spatial principles from Mega Man, Castlevania, or Ninja Gaiden without copying protected expression; measuring movement, combat, and camera constraints; creating cell beat sheets; rendering rapidly reviewable offline HTML with chapter jump, auto-tour, scrubber, static player proxy, per-scope checklists, notes, feedback export, and hash-bound user approval before Godot; building protected data-driven greyboxes; collecting playtest evidence; or checking reachability, fairness, originality, pacing, and visual readability. Includes a Star Tide Battle (`age10_ninja_gaiden`) adapter.
 ---
 
 # Sloth 2D ACT Map Creator
@@ -32,6 +32,7 @@ For a strict read-only audit, do not run `init`, create reports, launch an impor
 - Read [measurement-and-validation.md](references/measurement-and-validation.md) before deriving geometry or claiming playability.
 - Read [artifact-contract.md](references/artifact-contract.md) before creating or validating the design package.
 - Read [html-preview-gate.md](references/html-preview-gate.md) before generating a new level, redesign, greybox, or implementation package.
+- Read [campaign-html-preview.md](references/campaign-html-preview.md) when the scope contains multiple chapters/stages or a continuous route longer than roughly six viewports.
 - Read [review-rubric.md](references/review-rubric.md) before comparing candidates or running adversarial review.
 - Read [star-tide-adapter.md](references/star-tide-adapter.md) whenever the target is 《星潮之战》, `age10_ninja_gaiden`, or the `godotforadventure` project.
 
@@ -125,6 +126,10 @@ If active movement, combat, damage, or camera measurements are missing or stale,
 
 After selecting a candidate, create `scene_preview_data.json` and render a standalone `scene_preview.html` with the bundled template. Simulate every cell, main and optional routes, measured traversal envelope, camera visibility, checkpoints/recovery, landmarks, selected grunt placements and ranges, and the Boss arena/response loop. Use simple original proxy art; the preview is for design truth, not final asset approval.
 
+For a multi-chapter or long-level scope, make the preview fast to judge: provide chapter jump, automatic main-route tour, selectable speed, in-chapter scrubbing, and an active-chapter overview. Give every chapter an explicit traversal `form`, scene direction, landmark, ability state, and distinct gameplay silhouette; reject a campaign that merely repeats one terrain skeleton with new colors or nouns. A small authorized static player image is sufficient when it communicates scale and composition better than a generic proxy. Follow [campaign-html-preview.md](references/campaign-html-preview.md).
+
+Treat the bundled HTML as an audit worksheet, not only a viewer. Keep the reviewer at the same chapter and relative position while switching candidates; show per-scope structure counts; capture checklist state, conclusion, and concrete notes for each candidate/chapter; persist them locally under the preview-data hash when the browser permits; and export a complete text feedback report. These review records never alter preview data and never count as final approval. Allow the template to copy the approval statement only after every scope of the recommended candidate is marked passed; explicit user approval must still name the current candidate and hash.
+
 Validate the preview package with `--phase preview`, show the HTML to the user, identify the recommended candidate, and stop. Record approval only when the user explicitly approves the current candidate and preview-data SHA-256. Never infer approval from “automatic,” from no reply, from approval of an older revision, or from a validator pass. See [html-preview-gate.md](references/html-preview-gate.md).
 
 ## Use read-only parallel review when available
@@ -177,7 +182,8 @@ Author and render the design preview:
 ```bash
 python3 <skill-dir>/scripts/act_map_tool.py preview \
   --data <project-output-dir>/scene_preview_data.json \
-  --output <project-output-dir>/scene_preview.html
+  --output <project-output-dir>/scene_preview.html \
+  --player-sprite <optional-small-authorized-player-image.png>
 
 python3 <skill-dir>/scripts/act_map_tool.py validate \
   --manifest <project-output-dir>/act_manifest.json \
@@ -185,7 +191,7 @@ python3 <skill-dir>/scripts/act_map_tool.py validate \
   --report <project-output-dir>/preview_validation_report.md
 ```
 
-Copy the renderer's SHA-256 into `design_preview.data_sha256`. Before approval, use `status: "ready_for_review"` and keep `user_approval.approved` false. After the user approves that exact revision, use `status: "approved"`, `approved_by: "user"`, and record the matching candidate ID, SHA-256, and approval-message evidence. Any preview-data change invalidates approval.
+Omit `--player-sprite` when the fallback proxy is sufficient. Copy the renderer's SHA-256 into `design_preview.data_sha256`. Before approval, use `status: "ready_for_review"` and keep `user_approval.approved` false. After the user approves that exact revision, use `status: "approved"`, `approved_by: "user"`, and record the matching candidate ID, SHA-256, and approval-message evidence. Any preview-data change invalidates approval.
 
 ## Implement the greybox
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import importlib.util
 import json
@@ -316,6 +317,129 @@ class ActMapToolTests(unittest.TestCase):
             approval["approved_data_sha256"] = digest
         return data_path, html_path, digest
 
+    def campaign_preview_data(self) -> Dict[str, Any]:
+        data = TOOL._build_preview_scaffold_data(
+            "star_tide_campaign",
+            640.0,
+            360.0,
+        )
+        data["title"] = "Star Tide campaign review"
+        data["revision"] = "campaign-test-01"
+        data["selected_candidate_id"] = "balanced_story_route"
+        data["review"].update(
+            {
+                "mode": "campaign",
+                "auto_tour": True,
+                "tour_speeds": [1, 2, 4, 6],
+                "default_tour_speed": 6,
+            }
+        )
+        data["player"].update(
+            {
+                "width": 32.0,
+                "height": 48.0,
+                "run_speed": 240.0,
+                "jump_height": 64.0,
+                "jump_distance": 192.0,
+                "attack_reach": 72.0,
+                "visual_frame_width": 64.0,
+                "visual_frame_height": 64.0,
+                "visual_scale": 1.0,
+            }
+        )
+        candidate = data["candidates"][0]
+        candidate.update(
+            {
+                "id": "balanced_story_route",
+                "label": "Balanced story route",
+                "summary": "Four distinct chapter silhouettes for rapid review.",
+                "world": {"width": 2560.0, "height": 360.0},
+                "cells": [],
+                "platforms": [],
+                "checkpoints": [],
+                "routes": [],
+            }
+        )
+        chapters = []
+        forms = ["rising_steps", "split_bridge", "vertical_well", "boss_bowl"]
+        motifs = ["tide-gates", "broken-comet", "archive-shafts", "moon-arena"]
+        for chapter_index in range(1, 5):
+            start_x = float((chapter_index - 1) * 640)
+            end_x = float(chapter_index * 640)
+            cell_id = "STAR-TIDE-CELL%02d" % chapter_index
+            candidate["cells"].append(
+                {
+                    "id": cell_id,
+                    "chapter_index": chapter_index,
+                    "start_x": start_x,
+                    "end_x": end_x,
+                    "purpose": "Review chapter %d purpose." % chapter_index,
+                    "decision": "Choose the readable chapter %d route." % chapter_index,
+                    "stage": "show" if chapter_index == 1 else "combine",
+                    "pressure": "high" if chapter_index == 4 else "medium",
+                    "story_beat": "The tide advances through chapter %d." % chapter_index,
+                    "landmark": "Landmark %d" % chapter_index,
+                    "scene_note": "Keep chapter %d silhouette readable." % chapter_index,
+                    "review_focus": "Route and encounter readability.",
+                }
+            )
+            candidate["platforms"].append(
+                {
+                    "id": "chapter-%d-ground" % chapter_index,
+                    "chapter_index": chapter_index,
+                    "x": start_x,
+                    "y": 296.0,
+                    "width": 640.0,
+                    "height": 64.0,
+                }
+            )
+            candidate["checkpoints"].append(
+                {
+                    "id": "chapter-%d-start" % chapter_index,
+                    "chapter_index": chapter_index,
+                    "x": start_x + 48.0,
+                    "y": 296.0,
+                    "label": "Chapter %d" % chapter_index,
+                }
+            )
+            candidate["routes"].append(
+                {
+                    "id": "chapter-%d-main" % chapter_index,
+                    "kind": "main",
+                    "chapter_index": chapter_index,
+                    "label": "Main route",
+                    "color": "#71e6d4",
+                    "points": [
+                        [start_x + 48.0, 272.0],
+                        [end_x - 48.0, 272.0],
+                    ],
+                }
+            )
+            chapters.append(
+                {
+                    "index": chapter_index,
+                    "title": "Chapter %d" % chapter_index,
+                    "short": "Beat %d" % chapter_index,
+                    "spark": "Spark %d" % chapter_index,
+                    "motif": motifs[chapter_index - 1],
+                    "form": forms[chapter_index - 1],
+                    "palette": ["#0D2A45", "#16334C", "#55758A", "#D4AF68"],
+                    "landmark": "Landmark %d" % chapter_index,
+                    "focus": "Check chapter %d traversal rhythm." % chapter_index,
+                    "scene_note": "Use a distinct chapter %d composition." % chapter_index,
+                    "ability": "Abilities available by chapter %d" % chapter_index,
+                    "start_x": start_x,
+                    "end_x": end_x,
+                    "cells": [cell_id],
+                }
+            )
+        data["campaign"] = {
+            "title": "Star Tide 12-chapter review pattern",
+            "review_only": True,
+            "chapters": chapters,
+        }
+        return data
+
     def test_init_creates_scaffold_that_fails_until_authored(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             output = Path(temp_dir) / "act-package"
@@ -341,6 +465,10 @@ class ActMapToolTests(unittest.TestCase):
             self.assertTrue(report_path.is_file())
             self.assertTrue((output / "scene_preview_data.json").is_file())
             self.assertTrue((output / "scene_preview.html").is_file())
+            preview_data = json.loads(
+                (output / "scene_preview_data.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(len(preview_data["review"]["checks"]), 6)
             self.assertIn(
                 "HTML DESIGN GATE",
                 (output / "scene_preview.html").read_text(encoding="utf-8"),
@@ -605,7 +733,78 @@ class ActMapToolTests(unittest.TestCase):
             self.assertIn("HTML DESIGN GATE", html)
             self.assertNotIn(TOOL.PREVIEW_DATA_MARKER, html)
             self.assertNotIn(TOOL.PREVIEW_HASH_MARKER, html)
+            self.assertNotIn(TOOL.PREVIEW_SPRITE_MARKER, html)
             self.assertIn(data["selected_candidate_id"], html)
+            self.assertIn('id="autoTour"', html)
+            self.assertIn('id="scopeScrubber"', html)
+            self.assertIn('id="chapterStrip"', html)
+            self.assertIn('id="auditCard"', html)
+            self.assertIn('id="reviewChecklist"', html)
+            self.assertIn('id="copyReviewFeedback"', html)
+            self.assertIn("route_readability", html)
+
+    def test_campaign_preview_renders_fast_review_controls_and_static_sprite(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            data = self.campaign_preview_data()
+            TOOL._validate_preview_source_data(data)
+            data_path = directory / "scene_preview_data.json"
+            data_path.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            sprite_path = directory / "player.png"
+            sprite_path.write_bytes(
+                base64.b64decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"
+                    "AAAAC0lEQVR42mP8/x8AAusB9Y9Z6gAAAABJRU5ErkJggg=="
+                )
+            )
+            html_path = directory / "scene_preview.html"
+            result = self.run_cli(
+                "preview",
+                "--data",
+                str(data_path),
+                "--output",
+                str(html_path),
+                "--player-sprite",
+                str(sprite_path),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertRegex(
+                result.stdout,
+                r"Static player sprite SHA-256: [a-f0-9]{64}",
+            )
+            html = html_path.read_text(encoding="utf-8")
+            self.assertIn("data:image/png;base64,", html)
+            self.assertIn("balanced_story_route", html)
+            self.assertIn("vertical_well", html)
+            self.assertIn("jumpToChapter", html)
+            self.assertNotIn(TOOL.PREVIEW_SPRITE_MARKER, html)
+
+    def test_campaign_preview_rejects_repeated_chapter_skeletons(self) -> None:
+        data = self.campaign_preview_data()
+        for chapter in data["campaign"]["chapters"]:
+            chapter["form"] = "same-flat-corridor"
+        with self.assertRaisesRegex(TOOL.ToolError, "distinct traversal silhouettes"):
+            TOOL._validate_preview_source_data(data)
+
+    def test_campaign_review_mode_requires_campaign_data(self) -> None:
+        data = self.campaign_preview_data()
+        data.pop("campaign")
+        with self.assertRaisesRegex(TOOL.ToolError, "requires campaign data"):
+            TOOL._validate_preview_source_data(data)
+
+    def test_preview_review_checks_require_unique_stable_ids(self) -> None:
+        data = self.campaign_preview_data()
+        data["review"]["checks"].append(dict(data["review"]["checks"][0]))
+        with self.assertRaisesRegex(TOOL.ToolError, "duplicate preview review check"):
+            TOOL._validate_preview_source_data(data)
+
+    def test_existing_campaign_preview_without_review_config_remains_valid(self) -> None:
+        data = self.campaign_preview_data()
+        data.pop("review")
+        TOOL._validate_preview_source_data(data)
 
     def test_cli_preview_gate_checks_current_preview_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

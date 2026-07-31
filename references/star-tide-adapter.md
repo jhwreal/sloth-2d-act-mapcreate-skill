@@ -193,6 +193,19 @@ A chapter slice proves only that slice. A full six-stage or twelve-chapter claim
 
 The HTML preview is the first acceptance surface for a chapter. Include the continuous world silhouette, all cell boundaries, upper/lower routes, wall interactions, ordinary-enemy support surfaces, camera look-ahead, local Boss lock/release, checkpoints, and post-Boss exit. A static long-map image or a polished background over generic horizontal bars does not satisfy the preview gate.
 
+For a six-stage or twelve-chapter Star Tide scope, apply `campaign-html-preview.md`.
+Use Alice's small current static side-view image as the review proxy when authorized;
+animation is unnecessary at this gate. The single offline HTML must provide chapter
+jump, automatic route tour, `1×`–`6×` review speed, in-chapter scrubbing, and
+active-chapter overview. Record each chapter's available Alice abilities, grunt/Boss
+focus, landmark, scene direction, and distinct traversal `form`. The reviewer must not
+need to hold Right through the entire campaign, and a chapter is not distinct merely
+because its palette, enemy name, or narrative noun changed.
+
+Use the built-in worksheet to return chapter-specific Star Tide change requests. Keep
+the candidate, chapter number, unchecked criterion, concrete note, and preview hash
+together; do not turn a vague “整体还行” into implementation permission.
+
 ## Art and sprite boundaries
 
 This Skill owns map design and validation, not the production of character sprite animations. If new or repaired sprite work is required, follow the project's current sprite-routing rule and the separately installed sprite production Skill. Do not generate a new asset pipeline inside this Skill.

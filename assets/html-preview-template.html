@@ -26,7 +26,7 @@
         linear-gradient(145deg, #07111f, #0d1d31 58%, #08131f);
       font-family: Inter, "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
     }
-    button, select, input { font: inherit; }
+    button, select, input, textarea { font: inherit; }
     header {
       display: grid;
       grid-template-columns: minmax(15rem, 1fr) auto;
@@ -62,7 +62,7 @@
       min-width: 0;
       padding: 1rem;
       display: grid;
-      grid-template-rows: auto minmax(24rem, 1fr) auto;
+      grid-template-rows: auto auto auto minmax(24rem, 1fr) auto;
       gap: .75rem;
     }
     .toolbar {
@@ -78,7 +78,7 @@
       color: var(--muted);
       font-size: .82rem;
     }
-    select, button {
+    select, button, textarea {
       color: var(--ink);
       border: 1px solid var(--line);
       border-radius: .55rem;
@@ -92,6 +92,62 @@
       border-color: var(--cyan);
       background: var(--cyan);
       font-weight: 700;
+    }
+    button.active {
+      color: #061813;
+      border-color: var(--cyan);
+      background: var(--cyan);
+      font-weight: 700;
+    }
+    .review-controls {
+      display: grid;
+      grid-template-columns: auto auto minmax(9rem, 1fr) auto;
+      gap: .55rem;
+      align-items: center;
+      padding: .65rem .75rem;
+      border: 1px solid var(--line);
+      border-radius: .7rem;
+      background: rgba(8, 20, 34, .78);
+    }
+    .review-controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      color: var(--muted);
+      font-size: .78rem;
+    }
+    .review-controls input[type="range"] {
+      grid-column: 1 / -1;
+      width: 100%;
+      accent-color: var(--chapter-accent, var(--cyan));
+    }
+    .scope-title, .scope-progress {
+      color: var(--chapter-accent, var(--cyan));
+      font-size: .78rem;
+    }
+    .chapter-strip {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(7rem, 1fr);
+      gap: .45rem;
+      overflow-x: auto;
+      padding: .15rem 0 .35rem;
+      scrollbar-color: var(--cyan) transparent;
+    }
+    .chapter-button {
+      display: grid;
+      gap: .15rem;
+      min-width: 7rem;
+      padding: .5rem .6rem;
+      text-align: left;
+    }
+    .chapter-button b { color: var(--ink); font-size: .75rem; }
+    .chapter-button span { color: var(--muted); font-size: .7rem; }
+    .chapter-button.active {
+      color: var(--ink);
+      background: rgba(21, 47, 58, .96);
+      border-color: var(--chapter-accent, var(--cyan));
+      box-shadow: inset 0 -3px 0 var(--chapter-accent, var(--cyan));
     }
     .canvas-shell {
       position: relative;
@@ -184,10 +240,48 @@
       color: #ffdca0;
       border-color: rgba(243, 201, 105, .38);
     }
+    .chapter-card h2 { color: var(--chapter-accent, var(--cyan)); }
+    .pills { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .6rem; }
+    .pill {
+      padding: .25rem .45rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: #dceaea;
+      font-size: .68rem;
+    }
+    .audit-card h2 { color: var(--cyan); }
+    .audit-scope { font-weight: 700; color: var(--ink) !important; }
+    .audit-summary, .audit-message, .audit-footnote {
+      color: var(--muted) !important;
+      font-size: .75rem !important;
+    }
+    .audit-message[data-tone="change"] { color: #ffb5b5 !important; }
+    .audit-message[data-tone="pass"] { color: var(--cyan) !important; }
+    .audit-checks { display: grid; gap: .42rem; margin: .7rem 0; }
+    .audit-check {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: .45rem;
+      align-items: start;
+      color: #dce7e8;
+      font-size: .76rem;
+      line-height: 1.4;
+    }
+    .audit-check input { margin-top: .16rem; accent-color: var(--cyan); }
+    .audit-field { display: grid; gap: .32rem; margin-top: .65rem; }
+    .audit-field > span { color: var(--muted); font-size: .72rem; }
+    .audit-field textarea { min-height: 5.5rem; resize: vertical; width: 100%; }
+    .audit-actions { display: flex; flex-wrap: wrap; gap: .42rem; margin-top: .65rem; }
+    .audit-actions button { font-size: .75rem; }
+    .chapter-button[data-review-status="passed"] { border-color: rgba(113, 230, 212, .72); }
+    .chapter-button[data-review-status="changes"] { border-color: rgba(255, 125, 125, .82); }
+    [hidden] { display: none !important; }
     @media (max-width: 920px) {
       header { grid-template-columns: 1fr; }
       main { grid-template-columns: 1fr; }
       aside { border-left: 0; border-top: 1px solid var(--line); }
+      .review-controls { grid-template-columns: auto auto 1fr; }
+      .review-controls .scope-title { grid-column: 1 / -1; }
     }
   </style>
 </head>
@@ -214,13 +308,25 @@
         <label><input id="showLabels" type="checkbox" checked>标签</label>
       </div>
 
+      <div class="review-controls">
+        <button id="autoTour">自动巡图</button>
+        <label>倍速
+          <select id="tourSpeed"></select>
+        </label>
+        <strong class="scope-title" id="scopeTitle">完整 ACT</strong>
+        <span class="scope-progress" id="scopeProgress">0%</span>
+        <input id="scopeScrubber" type="range" min="0" max="1000" value="0" aria-label="快速定位">
+      </div>
+
+      <nav class="chapter-strip" id="chapterStrip" aria-label="章节跳转" hidden></nav>
+
       <div class="canvas-shell">
         <canvas id="scene" width="1280" height="720" tabindex="0"></canvas>
         <div class="mode-label" id="mode">跟随模式</div>
       </div>
 
       <div class="help">
-        ←/→ 或 A/D 移动，空格跳跃，Z/J 模拟攻击，R 重置。此预演用于确认地形轮廓、视野、路线、节奏、杂兵位置与 Boss 场地；角色手感、碰撞和演出仍以 Godot 实测为准。
+        ←/→ 或 A/D 移动，空格跳跃，Z/J 模拟攻击，R 重置，T 自动巡图，[/] 切换章节。此预演用于确认地形轮廓、视野、路线、节奏、杂兵位置与 Boss 场地；角色手感、碰撞和演出仍以 Godot 实测为准。
       </div>
     </section>
 
@@ -233,6 +339,41 @@
       <section class="card">
         <h2>候选摘要</h2>
         <p id="candidateSummary"></p>
+      </section>
+
+      <section class="card chapter-card" id="chapterCard" hidden>
+        <h2 id="chapterCardTitle">本章设计</h2>
+        <div class="pills" id="chapterPills"></div>
+        <p id="chapterFocus"></p>
+        <dt>绘景方向</dt>
+        <p id="chapterSceneNote"></p>
+      </section>
+
+      <section class="card audit-card" id="auditCard">
+        <h2>设计审核工作台</h2>
+        <p class="audit-scope" id="auditScope"></p>
+        <p class="audit-summary" id="structureSummary"></p>
+        <div class="audit-checks" id="reviewChecklist"></div>
+        <label class="audit-field">
+          <span>审核结论</span>
+          <select id="reviewDecision">
+            <option value="pending">待审</option>
+            <option value="passed">本范围通过</option>
+            <option value="changes">需要修改</option>
+          </select>
+        </label>
+        <label class="audit-field">
+          <span>具体问题或修改要求</span>
+          <textarea id="reviewNotes" placeholder="写清位置、问题、期望变化；不要只写“不好看”。"></textarea>
+        </label>
+        <div class="audit-actions">
+          <button id="passCurrentScope">本范围全部确认</button>
+          <button id="nextUnreviewed">下一未通过</button>
+          <button id="copyReviewFeedback">复制完整审核反馈</button>
+        </div>
+        <p class="audit-message" id="auditMessage"></p>
+        <p class="audit-summary" id="auditSummary"></p>
+        <p class="audit-footnote">记录按“数据哈希 × 候选 × 章节”保存在本浏览器；浏览器限制存储时仍保留到本次页面关闭。章节通过不等于最终批准。</p>
       </section>
 
       <section class="card">
@@ -263,10 +404,36 @@
     "use strict";
     const DATA = __ACT_PREVIEW_DATA_JSON__;
     const DATA_SHA256 = "__ACT_PREVIEW_DATA_SHA256__";
+    const EMBEDDED_PLAYER_SPRITE = "__ACT_PREVIEW_PLAYER_SPRITE_DATA_URI__";
+    const REVIEW = DATA.review || {};
+    const CAMPAIGN = Array.isArray(DATA.campaign?.chapters) && DATA.campaign.chapters.length
+      ? DATA.campaign
+      : null;
+    const DEFAULT_REVIEW_CHECKS = [
+      { id: "route_readability", label: "入口、主路线、可选路线与出口在行动前可读" },
+      { id: "spatial_identity", label: "空间骨架、地标和场景语义形成独立身份" },
+      { id: "encounter_decision", label: "杂兵、危险与地形共同产生真实玩家决策" },
+      { id: "camera_fairness", label: "镜头在不可撤销动作前展示落点与关键威胁" },
+      { id: "pacing_recovery", label: "教学、压力、恢复、检查点和高潮节奏成立" },
+      { id: "ability_truth", label: "所有教学与应对都来自当前游戏真实能力" },
+    ];
+    const REVIEW_CHECKS = Array.isArray(REVIEW.checks) && REVIEW.checks.length
+      ? REVIEW.checks
+      : DEFAULT_REVIEW_CHECKS;
+    const REVIEW_STORAGE_KEY = `sloth-act-map-review:${DATA_SHA256}`;
 
     const canvas = document.getElementById("scene");
     const ctx = canvas.getContext("2d");
     const candidateSelect = document.getElementById("candidate");
+    const chapterStrip = document.getElementById("chapterStrip");
+    const scopeScrubber = document.getElementById("scopeScrubber");
+    const scopeProgress = document.getElementById("scopeProgress");
+    const autoTourButton = document.getElementById("autoTour");
+    const tourSpeedSelect = document.getElementById("tourSpeed");
+    const reviewChecklist = document.getElementById("reviewChecklist");
+    const reviewDecision = document.getElementById("reviewDecision");
+    const reviewNotes = document.getElementById("reviewNotes");
+    const auditMessage = document.getElementById("auditMessage");
     const keys = new Set();
     const toggles = {
       cells: document.getElementById("showCells"),
@@ -278,12 +445,47 @@
     let overview = false;
     let lastTime = performance.now();
     let attackFlash = 0;
+    let autoTour = false;
+    let tourSpeed = Number(REVIEW.default_tour_speed || 4);
+    let activeChapterIndex = CAMPAIGN ? Number(CAMPAIGN.chapters[0].index) : null;
     let player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false };
+    let auditRecords = loadAuditRecords();
+    let syncingAuditUi = false;
+    const playerImage = new Image();
+    playerImage.src = EMBEDDED_PLAYER_SPRITE || DATA.player?.sprite_data_uri || "";
 
     document.getElementById("title").textContent = DATA.title || "2D ACT HTML 场景预演";
     document.getElementById("revision").textContent =
       `设计确认阶段 · ${DATA.revision || "未标注修订"} · 尚未进入 Godot`;
     document.getElementById("hash").textContent = DATA_SHA256;
+
+    const configuredSpeeds = Array.isArray(REVIEW.tour_speeds) && REVIEW.tour_speeds.length
+      ? REVIEW.tour_speeds
+      : [1, 2, 4, 6];
+    for (const speed of configuredSpeeds) {
+      const option = document.createElement("option");
+      option.value = String(speed);
+      option.textContent = `×${speed}`;
+      tourSpeedSelect.append(option);
+    }
+    if (!configuredSpeeds.some(speed => Number(speed) === tourSpeed)) {
+      tourSpeed = Number(configuredSpeeds[0]);
+    }
+    tourSpeedSelect.value = String(tourSpeed);
+    autoTourButton.hidden = REVIEW.auto_tour === false;
+
+    if (CAMPAIGN) {
+      chapterStrip.hidden = false;
+      document.getElementById("chapterCard").hidden = false;
+      for (const chapter of CAMPAIGN.chapters) {
+        const button = document.createElement("button");
+        button.className = "chapter-button";
+        button.dataset.chapter = String(chapter.index);
+        button.innerHTML = `<b>${escapeHtml(String(chapter.index))} · ${escapeHtml(chapter.spark || chapter.title)}</b><span>${escapeHtml(chapter.short || chapter.title)}</span>`;
+        button.addEventListener("click", () => jumpToChapter(Number(chapter.index)));
+        chapterStrip.append(button);
+      }
+    }
 
     for (const item of DATA.candidates || []) {
       const option = document.createElement("option");
@@ -293,12 +495,354 @@
     }
     candidateSelect.value = DATA.selected_candidate_id || candidateSelect.options[0]?.value || "";
 
-    function selectCandidate(id) {
+    function chapterForX(x) {
+      if (!CAMPAIGN) return null;
+      return CAMPAIGN.chapters.find(chapter =>
+        x >= Number(chapter.start_x) && x < Number(chapter.end_x)
+      ) || CAMPAIGN.chapters[CAMPAIGN.chapters.length - 1];
+    }
+
+    function activeChapter() {
+      if (!CAMPAIGN) return null;
+      return CAMPAIGN.chapters.find(chapter =>
+        Number(chapter.index) === Number(activeChapterIndex)
+      ) || CAMPAIGN.chapters[0];
+    }
+
+    function scopeBounds() {
+      const world = candidate?.world || { width: 640, height: 360 };
+      const chapter = activeChapter();
+      return chapter
+        ? {
+            start: Number(chapter.start_x),
+            end: Number(chapter.end_x),
+            height: Number(world.height || 360),
+          }
+        : { start: 0, end: Number(world.width || 640), height: Number(world.height || 360) };
+    }
+
+    function itemInScope(item) {
+      const chapter = activeChapter();
+      if (!chapter) return true;
+      if (item.chapter_index !== undefined) {
+        return Number(item.chapter_index) === Number(chapter.index);
+      }
+      const x = item.start_x ?? item.x ?? item.points?.[0]?.[0];
+      return Number(x) >= Number(chapter.start_x) && Number(x) < Number(chapter.end_x);
+    }
+
+    function scopeItems(collection) {
+      return (collection || []).filter(itemInScope);
+    }
+
+    function loadAuditRecords() {
+      try {
+        const value = JSON.parse(localStorage.getItem(REVIEW_STORAGE_KEY) || "{}");
+        return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function persistAuditRecords() {
+      try {
+        localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(auditRecords));
+      } catch {
+        // Some file:// and privacy contexts disable storage; in-memory review still works.
+      }
+    }
+
+    function auditScopeKey(candidateId = candidate?.id, chapter = activeChapter()) {
+      return `${candidateId || "unknown"}::${chapter ? chapter.index : "act"}`;
+    }
+
+    function auditTargets(candidateId = candidate?.id) {
+      if (!candidateId) return [];
+      return CAMPAIGN
+        ? CAMPAIGN.chapters.map(chapter => ({ candidateId, chapter }))
+        : [{ candidateId, chapter: null }];
+    }
+
+    function auditRecord(target = { candidateId: candidate?.id, chapter: activeChapter() }) {
+      const key = auditScopeKey(target.candidateId, target.chapter);
+      if (!auditRecords[key]) {
+        auditRecords[key] = { status: "pending", notes: "", checks: {} };
+      }
+      return auditRecords[key];
+    }
+
+    function auditTargetLabel(target) {
+      const candidateItem = (DATA.candidates || []).find(item => item.id === target.candidateId);
+      const candidateLabel = candidateItem?.label || target.candidateId;
+      return target.chapter
+        ? `${candidateLabel} / 第 ${target.chapter.index} 章 ${target.chapter.title}`
+        : `${candidateLabel} / 完整 ACT`;
+    }
+
+    function allAuditChecksPass(record) {
+      return REVIEW_CHECKS.every(check => record.checks?.[check.id] === true);
+    }
+
+    function candidateAuditStats(candidateId) {
+      const targets = auditTargets(candidateId);
+      const records = targets.map(target => auditRecord(target));
+      return {
+        total: records.length,
+        passed: records.filter(record => record.status === "passed").length,
+        changes: records.filter(record => record.status === "changes").length,
+        pending: records.filter(record => record.status === "pending").length,
+      };
+    }
+
+    function syncCandidateOptionLabels() {
+      for (const option of candidateSelect.options) {
+        const item = (DATA.candidates || []).find(candidateItem => candidateItem.id === option.value);
+        if (!item) continue;
+        const stats = candidateAuditStats(item.id);
+        const recommended = item.id === DATA.selected_candidate_id ? "（推荐）" : "";
+        const reviewSuffix = stats.passed === stats.total
+          ? " · ✓已审"
+          : stats.changes > 0
+            ? ` · ${stats.changes}需改`
+            : stats.passed > 0
+              ? ` · ${stats.passed}/${stats.total}`
+              : "";
+        option.textContent = `${item.label || item.id}${recommended}${reviewSuffix}`;
+      }
+    }
+
+    function structureSummaryText() {
+      const counts = [
+        ["Cell", scopeItems(candidate?.cells).length],
+        ["路线", scopeItems(candidate?.routes).length],
+        ["杂兵", scopeItems(candidate?.enemies).length],
+        ["Boss", scopeItems(candidate?.bosses).length],
+        ["危险", scopeItems(candidate?.hazards).length],
+        ["检查点", scopeItems(candidate?.checkpoints).length],
+        ["奖励", scopeItems(candidate?.rewards).length],
+      ];
+      const warnings = [];
+      if (!mainRouteForScope()) warnings.push("无可识别主路线");
+      if (!scopeItems(candidate?.platforms).length && !scopeItems(candidate?.one_way_platforms).length) {
+        warnings.push("无可站立面");
+      }
+      const summary = counts.map(([label, count]) => `${count} ${label}`).join(" · ");
+      return warnings.length ? `${summary} · ⚠ ${warnings.join(" / ")}` : summary;
+    }
+
+    function syncAuditUi(message = "") {
+      if (!candidate) return;
+      syncingAuditUi = true;
+      const target = { candidateId: candidate.id, chapter: activeChapter() };
+      const record = auditRecord(target);
+      document.getElementById("auditScope").textContent = auditTargetLabel(target);
+      document.getElementById("structureSummary").textContent = structureSummaryText();
+      reviewChecklist.replaceChildren();
+      for (const check of REVIEW_CHECKS) {
+        const label = document.createElement("label");
+        label.className = "audit-check";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.dataset.reviewCheck = check.id;
+        input.checked = record.checks?.[check.id] === true;
+        const text = document.createElement("span");
+        text.textContent = check.label;
+        label.append(input, text);
+        input.addEventListener("change", () => {
+          const activeRecord = auditRecord();
+          activeRecord.checks[check.id] = input.checked;
+          if (activeRecord.status === "passed" && !allAuditChecksPass(activeRecord)) {
+            activeRecord.status = "pending";
+          }
+          persistAuditRecords();
+          syncAuditUi("检查项已保存。全部确认后才能标记本范围通过。");
+        });
+        reviewChecklist.append(label);
+      }
+      reviewDecision.value = record.status;
+      reviewNotes.value = record.notes || "";
+      const stats = candidateAuditStats(candidate.id);
+      document.getElementById("auditSummary").textContent =
+        `当前候选：${stats.passed}/${stats.total} 通过 · ${stats.changes} 需改 · ${stats.pending} 待审`;
+      auditMessage.textContent = message || (
+        record.status === "changes" ? "该范围已标记为需要修改。" :
+        record.status === "passed" ? "该范围检查项已通过；仍需用户批准完整预览哈希。" :
+        "逐项确认设计是否符合需求，再选择结论。"
+      );
+      auditMessage.dataset.tone = record.status === "changes" ? "change" :
+        record.status === "passed" ? "pass" : "pending";
+      if (CAMPAIGN) {
+        for (const button of chapterStrip.querySelectorAll(".chapter-button")) {
+          const chapter = CAMPAIGN.chapters.find(item =>
+            Number(item.index) === Number(button.dataset.chapter)
+          );
+          button.dataset.reviewStatus = chapter
+            ? auditRecord({ candidateId: candidate.id, chapter }).status
+            : "pending";
+        }
+      }
+      syncCandidateOptionLabels();
+      syncingAuditUi = false;
+    }
+
+    function nextUnreviewedScope() {
+      const targets = auditTargets(candidate?.id);
+      if (!targets.length) return;
+      const currentKey = auditScopeKey();
+      const currentIndex = targets.findIndex(target =>
+        auditScopeKey(target.candidateId, target.chapter) === currentKey
+      );
+      for (let offset = 1; offset <= targets.length; offset += 1) {
+        const target = targets[(Math.max(0, currentIndex) + offset) % targets.length];
+        if (auditRecord(target).status !== "passed") {
+          if (target.chapter) jumpToChapter(Number(target.chapter.index));
+          syncAuditUi();
+          return;
+        }
+      }
+      syncAuditUi("当前候选的全部范围都已标记通过。最终批准仍需复制精确哈希文本。");
+    }
+
+    function buildAuditFeedback() {
+      const targets = auditTargets(candidate?.id);
+      const stats = candidateAuditStats(candidate?.id);
+      const statusLabels = { pending: "待审", passed: "通过", changes: "需修改" };
+      const lines = [
+        "2D ACT HTML 设计审核反馈",
+        `范围：${DATA.title || DATA.act_id}`,
+        `候选：${candidate?.id || "unknown"}`,
+        `修订：${DATA.revision || "unknown"}`,
+        `预览数据 SHA-256：${DATA_SHA256}`,
+        `进度：${stats.passed}/${stats.total} 通过，${stats.changes} 需修改，${stats.pending} 待审`,
+        "",
+      ];
+      for (const target of targets) {
+        const record = auditRecord(target);
+        const missingChecks = REVIEW_CHECKS
+          .filter(check => record.checks?.[check.id] !== true)
+          .map(check => check.label);
+        lines.push(`- ${auditTargetLabel(target)}：[${statusLabels[record.status]}]`);
+        if (record.notes?.trim()) lines.push(`  备注：${record.notes.trim()}`);
+        if (missingChecks.length && record.status !== "passed") {
+          lines.push(`  未确认：${missingChecks.join("；")}`);
+        }
+      }
+      lines.push("", "此记录用于设计修改，不代表已经授权进入 Godot 实现。最终批准必须引用同一候选与数据哈希。");
+      return lines.join("\n");
+    }
+
+    function mainRouteForScope() {
+      const routes = scopeItems(candidate?.routes);
+      return routes.find(route => route.kind === "main")
+        || routes.find(route => /main|主线/i.test(String(route.id || route.label || "")))
+        || routes[0]
+        || null;
+    }
+
+    function routeYAtX(x) {
+      const points = mainRouteForScope()?.points || [];
+      if (!points.length) return Number(DATA.player?.spawn_y || 0) + Number(DATA.player?.height || 44);
+      if (points.length === 1) return Number(points[0][1]);
+      for (let index = 1; index < points.length; index += 1) {
+        const left = points[index - 1];
+        const right = points[index];
+        if (x <= Number(right[0])) {
+          const span = Math.max(1, Number(right[0]) - Number(left[0]));
+          const ratio = Math.max(0, Math.min(1, (x - Number(left[0])) / span));
+          return Number(left[1]) + (Number(right[1]) - Number(left[1])) * ratio;
+        }
+      }
+      return Number(points[points.length - 1][1]);
+    }
+
+    function setPlayerOnReviewRoute(x) {
+      const spec = DATA.player || {};
+      const bounds = scopeBounds();
+      const width = Number(spec.width || 28);
+      player.x = Math.max(bounds.start + 4, Math.min(bounds.end - width - 4, x));
+      player.y = routeYAtX(player.x + width / 2) - Number(spec.height || 44);
+      player.vx = 0;
+      player.vy = 0;
+      player.grounded = true;
+      syncReviewUi();
+    }
+
+    function setAutoTour(enabled) {
+      autoTour = Boolean(enabled) && !overview;
+      autoTourButton.classList.toggle("active", autoTour);
+      autoTourButton.textContent = autoTour ? "停止巡图" : "自动巡图";
+      if (autoTour) {
+        player.vy = 0;
+        player.grounded = true;
+      }
+    }
+
+    function jumpToChapter(index) {
+      if (!CAMPAIGN) return;
+      const chapter = CAMPAIGN.chapters.find(item => Number(item.index) === Number(index));
+      if (!chapter) return;
+      activeChapterIndex = Number(chapter.index);
+      overview = false;
+      setAutoTour(false);
+      document.getElementById("mode").textContent = "跟随模式";
+      setPlayerOnReviewRoute(Number(chapter.start_x) + 48);
+      syncReviewUi(true);
+      syncAuditUi();
+    }
+
+    function syncReviewUi(scrollButton = false) {
+      const bounds = scopeBounds();
+      const progress = Math.max(0, Math.min(1,
+        (player.x - bounds.start) / Math.max(1, bounds.end - bounds.start)
+      ));
+      scopeScrubber.value = String(Math.round(progress * 1000));
+      scopeProgress.textContent = `${Math.round(progress * 100)}%`;
+      const chapter = activeChapter();
+      if (!chapter) {
+        document.getElementById("scopeTitle").textContent = DATA.title || DATA.act_id;
+        return;
+      }
+      const accent = chapter.palette?.[chapter.palette.length - 1] || "#71e6d4";
+      document.documentElement.style.setProperty("--chapter-accent", accent);
+      document.getElementById("scopeTitle").textContent =
+        `${chapter.index}. ${chapter.title} · ${chapter.short}`;
+      document.getElementById("chapterCardTitle").textContent =
+        `第 ${chapter.index} 章 · ${chapter.title}`;
+      document.getElementById("chapterPills").innerHTML = [
+        chapter.spark ? `<span class="pill">主题：${escapeHtml(chapter.spark)}</span>` : "",
+        chapter.form ? `<span class="pill">剪影：${escapeHtml(chapter.form)}</span>` : "",
+        chapter.ability ? `<span class="pill">${escapeHtml(chapter.ability)}</span>` : "",
+      ].join("");
+      document.getElementById("chapterFocus").textContent = chapter.focus || "";
+      document.getElementById("chapterSceneNote").textContent =
+        chapter.scene_note || chapter.sceneNote || "";
+      for (const button of chapterStrip.querySelectorAll(".chapter-button")) {
+        const active = Number(button.dataset.chapter) === Number(chapter.index);
+        button.classList.toggle("active", active);
+        if (active && scrollButton) button.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
+    }
+
+    function selectCandidate(id, { preservePosition = true } = {}) {
+      const previousBounds = candidate ? scopeBounds() : null;
+      const previousProgress = previousBounds
+        ? Math.max(0, Math.min(1,
+            (player.x - previousBounds.start) /
+            Math.max(1, previousBounds.end - previousBounds.start)
+          ))
+        : 0;
       candidate = (DATA.candidates || []).find(item => item.id === id) || DATA.candidates?.[0];
       document.getElementById("selectedId").textContent = candidate?.id || "未设置";
       document.getElementById("candidateSummary").textContent =
         candidate?.summary || "尚未填写候选摘要。";
-      resetPlayer();
+      setAutoTour(false);
+      if (preservePosition && previousBounds) {
+        const bounds = scopeBounds();
+        setPlayerOnReviewRoute(bounds.start + (bounds.end - bounds.start) * previousProgress);
+      } else {
+        resetPlayer();
+      }
+      syncAuditUi();
     }
 
     function resetPlayer() {
@@ -310,12 +854,18 @@
         vy: 0,
         grounded: false,
       };
+      if (CAMPAIGN && candidate) {
+        const chapter = activeChapter();
+        setPlayerOnReviewRoute(Number(chapter.start_x) + 48);
+      } else {
+        syncReviewUi();
+      }
     }
 
     function allSurfaces() {
       return [
-        ...(candidate?.platforms || []),
-        ...(candidate?.one_way_platforms || []),
+        ...scopeItems(candidate?.platforms),
+        ...scopeItems(candidate?.one_way_platforms),
       ];
     }
 
@@ -323,6 +873,38 @@
       if (!candidate || overview) return;
       const spec = DATA.player || {};
       const runSpeed = Number(spec.run_speed || 220);
+      if (autoTour) {
+        const bounds = scopeBounds();
+        player.x += runSpeed * tourSpeed * dt;
+        if (player.x >= bounds.end - Number(spec.width || 28) - 6) {
+          if (CAMPAIGN) {
+            const current = CAMPAIGN.chapters.findIndex(chapter =>
+              Number(chapter.index) === Number(activeChapterIndex)
+            );
+            const next = CAMPAIGN.chapters[current + 1];
+            if (next) {
+              activeChapterIndex = Number(next.index);
+              player.x = Number(next.start_x) + 8;
+              syncReviewUi(true);
+              syncAuditUi();
+            } else {
+              setAutoTour(false);
+              player.x = bounds.end - Number(spec.width || 28) - 8;
+            }
+          } else {
+            setAutoTour(false);
+            player.x = bounds.end - Number(spec.width || 28) - 8;
+          }
+        }
+        player.y = routeYAtX(player.x + Number(spec.width || 28) / 2)
+          - Number(spec.height || 44);
+        player.vx = runSpeed * tourSpeed;
+        player.vy = 0;
+        player.grounded = true;
+        attackFlash = Math.max(0, attackFlash - dt);
+        syncReviewUi();
+        return;
+      }
       const direction =
         (keys.has("ArrowRight") || keys.has("KeyD") ? 1 : 0) -
         (keys.has("ArrowLeft") || keys.has("KeyA") ? 1 : 0);
@@ -336,6 +918,13 @@
       player.x += player.vx * dt;
       player.y += player.vy * dt;
       player.grounded = false;
+
+      const crossedChapter = chapterForX(player.x + width / 2);
+      if (crossedChapter && Number(crossedChapter.index) !== Number(activeChapterIndex)) {
+        activeChapterIndex = Number(crossedChapter.index);
+        syncReviewUi(true);
+        syncAuditUi();
+      }
 
       for (const surface of allSurfaces()) {
         const sx = Number(surface.x || 0);
@@ -354,6 +943,7 @@
       player.x = Math.max(0, Math.min(Number(world.width || 640) - width, player.x));
       if (player.y > Number(world.height || 360) + 180) resetPlayer();
       attackFlash = Math.max(0, attackFlash - dt);
+      syncReviewUi();
     }
 
     function jump() {
@@ -365,21 +955,22 @@
 
     function cameraFrame() {
       const world = candidate?.world || { width: 640, height: 360 };
+      const bounds = scopeBounds();
       if (overview) {
         return {
-          x: 0,
+          x: bounds.start,
           y: 0,
-          width: Number(world.width || 640),
-          height: Number(world.height || 360),
+          width: bounds.end - bounds.start,
+          height: bounds.height,
         };
       }
       const camera = DATA.camera || { width: 640, height: 360 };
       const look = Number(camera.look_ahead || 0);
       const width = Number(camera.width || 640);
       const height = Number(camera.height || 360);
-      const maxX = Math.max(0, Number(world.width || width) - width);
+      const maxX = Math.max(bounds.start, bounds.end - width);
       return {
-        x: Math.max(0, Math.min(maxX, player.x - width * .38 + Math.sign(player.vx) * look)),
+        x: Math.max(bounds.start, Math.min(maxX, player.x - width * .38 + Math.sign(player.vx) * look)),
         y: 0,
         width,
         height,
@@ -423,16 +1014,154 @@
       ctx.fillText(text, px + 3, py);
     }
 
+    function drawBackdropShape(shape, t, palette) {
+      const color = shape.color || palette[2] || "#55758a";
+      ctx.save();
+      ctx.globalAlpha = Number(shape.alpha ?? .42);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = shape.stroke || color;
+      ctx.lineWidth = Number(shape.line_width || 2);
+      if (shape.kind === "circle") {
+        ctx.beginPath();
+        ctx.arc(t.x(Number(shape.x)), t.y(Number(shape.y)), Number(shape.radius || 20) * t.scale, 0, Math.PI * 2);
+        shape.fill === false ? ctx.stroke() : ctx.fill();
+      } else if (shape.kind === "polygon" || shape.kind === "polyline") {
+        const points = shape.points || [];
+        if (points.length) {
+          ctx.beginPath();
+          points.forEach((point, index) => {
+            index ? ctx.lineTo(t.x(Number(point[0])), t.y(Number(point[1])))
+              : ctx.moveTo(t.x(Number(point[0])), t.y(Number(point[1])));
+          });
+          if (shape.kind === "polygon") ctx.closePath();
+          shape.kind === "polygon" && shape.fill !== false ? ctx.fill() : ctx.stroke();
+        }
+      } else {
+        rect(shape, t, color, shape.stroke || null);
+      }
+      ctx.restore();
+    }
+
+    function drawSceneBackground(frame, t) {
+      const chapter = activeChapter();
+      const palette = chapter?.palette || candidate?.palette || ["#0d2a45", "#16334c", "#55758a", "#d4af68", "#71e6d4"];
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, palette[0] || "#0d2a45");
+      gradient.addColorStop(.62, palette[1] || "#16334c");
+      gradient.addColorStop(1, "#050914");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const shapes = chapter?.backdrop_shapes || candidate?.backdrop_shapes || [];
+      if (shapes.length) {
+        for (const shape of shapes) drawBackdropShape(shape, t, palette);
+      } else if (chapter) {
+        const motif = String(chapter.motif || chapter.form || chapter.title || "scene");
+        const seed = [...motif].reduce((sum, char) => sum + char.codePointAt(0), 0);
+        const spacing = Math.max(180, Number(DATA.camera?.width || 640) * .42);
+        const first = Math.floor((frame.x - chapter.start_x) / spacing) - 1;
+        const last = Math.ceil((frame.x + frame.width - chapter.start_x) / spacing) + 1;
+        ctx.save();
+        ctx.fillStyle = `${palette[2] || "#55758a"}55`;
+        ctx.strokeStyle = `${palette[3] || "#d4af68"}77`;
+        ctx.lineWidth = 2;
+        for (let index = first; index <= last; index += 1) {
+          const x = chapter.start_x + index * spacing;
+          const variant = Math.abs(seed + index) % 3;
+          const baseY = Number(candidate?.world?.height || 360) - 54;
+          if (variant === 0) {
+            ctx.fillRect(t.x(x + 24), t.y(baseY - 150), 92 * t.scale, 150 * t.scale);
+            ctx.strokeRect(t.x(x + 12), t.y(baseY - 172), 116 * t.scale, 172 * t.scale);
+          } else if (variant === 1) {
+            ctx.beginPath();
+            ctx.arc(t.x(x + 76), t.y(baseY - 92), 58 * t.scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(t.x(x + 76), t.y(baseY));
+            ctx.lineTo(t.x(x + 76), t.y(baseY - 146));
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(t.x(x + 8), t.y(baseY));
+            ctx.lineTo(t.x(x + 72), t.y(baseY - 164));
+            ctx.lineTo(t.x(x + 138), t.y(baseY));
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = .22;
+        ctx.fillStyle = palette[4] || "#71e6d4";
+        ctx.font = "700 42px system-ui";
+        ctx.fillText(chapter.landmark || chapter.short || chapter.title, 44, 82);
+        ctx.restore();
+      }
+    }
+
+    function drawPlayer(t) {
+      const spec = DATA.player || {};
+      const width = Number(spec.width || 28);
+      const height = Number(spec.height || 44);
+      if (playerImage.complete && playerImage.naturalWidth > 0) {
+        const frameWidth = Math.min(Number(spec.visual_frame_width || playerImage.naturalWidth), playerImage.naturalWidth);
+        const frameHeight = Math.min(Number(spec.visual_frame_height || playerImage.naturalHeight), playerImage.naturalHeight);
+        const visualScale = Number(spec.visual_scale || Math.min(width / frameWidth, height / frameHeight) * 1.8);
+        const worldWidth = frameWidth * visualScale;
+        const worldHeight = frameHeight * visualScale;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          playerImage,
+          0, 0, frameWidth, frameHeight,
+          t.x(player.x + width / 2 - worldWidth / 2),
+          t.y(player.y + height - worldHeight),
+          worldWidth * t.scale,
+          worldHeight * t.scale
+        );
+        ctx.restore();
+      } else {
+        const centerX = t.x(player.x + width / 2);
+        const top = t.y(player.y);
+        ctx.fillStyle = "#71e6d4";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(centerX, top + height * .2 * t.scale, width * .28 * t.scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillRect(
+          t.x(player.x + width * .24),
+          t.y(player.y + height * .28),
+          width * .52 * t.scale,
+          height * .7 * t.scale
+        );
+      }
+      ctx.strokeStyle = "rgba(113,230,212,.55)";
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(t.x(player.x), t.y(player.y), width * t.scale, height * t.scale);
+      ctx.setLineDash([]);
+      if (attackFlash > 0) {
+        const reach = Number(spec.attack_reach || 60);
+        const direction = player.vx < 0 ? -1 : 1;
+        ctx.strokeStyle = "#fff0a8";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(
+          t.x(player.x + width / 2),
+          t.y(player.y + height * .5),
+          reach * t.scale,
+          direction > 0 ? -.7 : Math.PI - .7,
+          direction > 0 ? .7 : Math.PI + .7
+        );
+        ctx.stroke();
+      }
+    }
+
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (!candidate) return;
       const frame = cameraFrame();
       const t = transform(frame);
-      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      gradient.addColorStop(0, "#0d2a45");
-      gradient.addColorStop(1, "#07111d");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawSceneBackground(frame, t);
 
       if (toggles.cells.checked) {
         const colors = {
@@ -440,7 +1169,7 @@
           medium: "rgba(243, 201, 105, .08)",
           high: "rgba(255, 90, 110, .10)",
         };
-        for (const cell of candidate.cells || []) {
+        for (const cell of scopeItems(candidate.cells)) {
           const x = t.x(Number(cell.start_x || 0));
           const width = (Number(cell.end_x || 0) - Number(cell.start_x || 0)) * t.scale;
           ctx.fillStyle = colors[cell.pressure] || colors.low;
@@ -458,7 +1187,7 @@
       }
 
       if (toggles.routes.checked) {
-        for (const route of candidate.routes || []) {
+        for (const route of scopeItems(candidate.routes)) {
           const points = route.points || [];
           if (points.length < 2) continue;
           ctx.strokeStyle = route.color || "#71e6d4";
@@ -475,15 +1204,15 @@
         }
       }
 
-      for (const item of candidate.platforms || []) rect(item, t, "#f5f0dd", "#6f8792");
-      for (const item of candidate.one_way_platforms || []) rect(item, t, "#71e6d4", "#d8fff7");
-      for (const item of candidate.walls || []) rect(item, t, "#a9b9c6", "#d7e1e8");
-      for (const item of candidate.hazards || []) {
+      for (const item of scopeItems(candidate.platforms)) rect(item, t, "#f5f0dd", "#6f8792");
+      for (const item of scopeItems(candidate.one_way_platforms)) rect(item, t, "#71e6d4", "#d8fff7");
+      for (const item of scopeItems(candidate.walls)) rect(item, t, "#a9b9c6", "#d7e1e8");
+      for (const item of scopeItems(candidate.hazards)) {
         rect(item, t, "#ff7d7d", "#ffd2d2");
         label(item.label || item.id, Number(item.x || 0), Number(item.y || 0) - 8, t, "#ffb5b5");
       }
 
-      for (const item of candidate.checkpoints || []) {
+      for (const item of scopeItems(candidate.checkpoints)) {
         const x = t.x(Number(item.x || 0));
         const y = t.y(Number(item.y || 0));
         ctx.fillStyle = "#74a9ff";
@@ -497,7 +1226,7 @@
         label(item.label || item.id, Number(item.x || 0) + 12, Number(item.y || 0) - 10, t, "#9ec1ff");
       }
 
-      for (const item of candidate.rewards || []) {
+      for (const item of scopeItems(candidate.rewards)) {
         const x = t.x(Number(item.x || 0));
         const y = t.y(Number(item.y || 0));
         ctx.fillStyle = "#ffe47c";
@@ -524,22 +1253,11 @@
         }
         label(item.label || item.id, x, y - 8, t, color);
       };
-      for (const item of candidate.enemies || []) drawActor(item, "#f3c969", false);
-      for (const item of candidate.bosses || []) drawActor(item, "#c59cff", true);
+      for (const item of scopeItems(candidate.enemies)) drawActor(item, "#f3c969", false);
+      for (const item of scopeItems(candidate.bosses)) drawActor(item, "#c59cff", true);
 
       if (!overview) {
-        const spec = DATA.player || {};
-        const width = Number(spec.width || 28);
-        const height = Number(spec.height || 44);
-        rect({ x: player.x, y: player.y, width, height }, t, "#71e6d4", "#ffffff");
-        if (attackFlash > 0) {
-          const reach = Number(spec.attack_reach || 60);
-          ctx.strokeStyle = "#fff0a8";
-          ctx.lineWidth = 6;
-          ctx.beginPath();
-          ctx.arc(t.x(player.x + width), t.y(player.y + height * .5), reach * t.scale, -.7, .7);
-          ctx.stroke();
-        }
+        drawPlayer(t);
       }
 
       drawMinimap(frame);
@@ -547,15 +1265,16 @@
     }
 
     function drawMinimap(frame) {
-      const worldWidth = Number(candidate.world?.width || 640);
+      const bounds = scopeBounds();
+      const worldWidth = Math.max(1, bounds.end - bounds.start);
       const x = 24;
       const y = canvas.height - 34;
       const width = canvas.width - 48;
       ctx.fillStyle = "rgba(2, 8, 14, .72)";
       ctx.fillRect(x, y, width, 12);
-      for (const cell of candidate.cells || []) {
-        const start = x + Number(cell.start_x || 0) / worldWidth * width;
-        const end = x + Number(cell.end_x || 0) / worldWidth * width;
+      for (const cell of scopeItems(candidate.cells)) {
+        const start = x + (Number(cell.start_x || 0) - bounds.start) / worldWidth * width;
+        const end = x + (Number(cell.end_x || 0) - bounds.start) / worldWidth * width;
         ctx.fillStyle =
           cell.pressure === "high" ? "#b24c67" :
           cell.pressure === "medium" ? "#a98843" : "#347d79";
@@ -563,16 +1282,19 @@
       }
       ctx.strokeStyle = "#ffffff";
       ctx.strokeRect(
-        x + frame.x / worldWidth * width,
+        x + (frame.x - bounds.start) / worldWidth * width,
         y - 2,
         frame.width / worldWidth * width,
         16
       );
+      const playerMarker = x + (player.x - bounds.start) / worldWidth * width;
+      ctx.fillStyle = activeChapter()?.palette?.[4] || "#71e6d4";
+      ctx.fillRect(playerMarker - 2, y - 5, 4, 22);
     }
 
     function currentCell() {
       if (!candidate) return null;
-      const x = overview ? 0 : player.x + Number(DATA.player?.width || 28) / 2;
+      const x = player.x + Number(DATA.player?.width || 28) / 2;
       return (candidate.cells || []).find(cell =>
         x >= Number(cell.start_x || 0) && x < Number(cell.end_x || 0)
       ) || candidate.cells?.[0] || null;
@@ -593,6 +1315,8 @@
         ["压力", cell.pressure],
         ["世界叙事", cell.story_beat],
         ["地标", cell.landmark || "—"],
+        ["绘景方向", cell.scene_note || cell.sceneNote || "—"],
+        ["审阅重点", cell.review_focus || "—"],
       ];
       info.innerHTML = rows.map(([key, value]) =>
         `<dt>${escapeHtml(key)}</dt><dd>${escapeHtml(String(value || "—"))}</dd>`
@@ -606,13 +1330,82 @@
     }
 
     candidateSelect.addEventListener("change", () => selectCandidate(candidateSelect.value));
-    document.getElementById("reset").addEventListener("click", resetPlayer);
+    reviewDecision.addEventListener("change", () => {
+      if (syncingAuditUi) return;
+      const record = auditRecord();
+      const requestedStatus = reviewDecision.value;
+      if (requestedStatus === "passed" && !allAuditChecksPass(record)) {
+        record.status = "pending";
+        persistAuditRecords();
+        syncAuditUi("还有未确认检查项；可逐项核对，或使用“本范围全部确认”。");
+        return;
+      }
+      record.status = requestedStatus;
+      persistAuditRecords();
+      syncAuditUi(
+        requestedStatus === "changes" && !record.notes?.trim()
+          ? "已标记需要修改；请在备注中写清位置、问题和期望变化。"
+          : "审核结论已保存。"
+      );
+    });
+    reviewNotes.addEventListener("input", () => {
+      if (syncingAuditUi) return;
+      auditRecord().notes = reviewNotes.value;
+      persistAuditRecords();
+    });
+    document.getElementById("passCurrentScope").addEventListener("click", () => {
+      const record = auditRecord();
+      for (const check of REVIEW_CHECKS) record.checks[check.id] = true;
+      record.status = "passed";
+      persistAuditRecords();
+      syncAuditUi("本范围已确认。请继续检查下一范围；最终批准仍绑定完整哈希。");
+    });
+    document.getElementById("nextUnreviewed").addEventListener("click", nextUnreviewedScope);
+    document.getElementById("copyReviewFeedback").addEventListener("click", async () => {
+      const button = document.getElementById("copyReviewFeedback");
+      const text = buildAuditFeedback();
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "审核反馈已复制";
+      } catch {
+        prompt("复制下面的审核反馈：", text);
+      }
+    });
+    autoTourButton.addEventListener("click", () => setAutoTour(!autoTour));
+    tourSpeedSelect.addEventListener("change", () => {
+      tourSpeed = Number(tourSpeedSelect.value || configuredSpeeds[0]);
+    });
+    scopeScrubber.addEventListener("input", () => {
+      setAutoTour(false);
+      overview = false;
+      document.getElementById("mode").textContent = "跟随模式";
+      const bounds = scopeBounds();
+      const progress = Number(scopeScrubber.value) / 1000;
+      setPlayerOnReviewRoute(bounds.start + (bounds.end - bounds.start) * progress);
+    });
+    document.getElementById("reset").addEventListener("click", () => {
+      setAutoTour(false);
+      resetPlayer();
+    });
     document.getElementById("overview").addEventListener("click", () => {
       overview = !overview;
-      document.getElementById("mode").textContent = overview ? "全图模式" : "跟随模式";
+      if (overview) setAutoTour(false);
+      document.getElementById("mode").textContent = overview
+        ? (CAMPAIGN ? "本章全图" : "全图模式")
+        : "跟随模式";
     });
     document.getElementById("copyApproval").addEventListener("click", async () => {
       const currentId = candidate?.id || DATA.selected_candidate_id;
+      const auditStats = candidateAuditStats(currentId);
+      if (
+        currentId === DATA.selected_candidate_id &&
+        (auditStats.pending > 0 || auditStats.changes > 0)
+      ) {
+        syncAuditUi(
+          `审核尚未完成：${auditStats.pending} 待审，${auditStats.changes} 需改。先完成审核或复制反馈。`
+        );
+        return;
+      }
       const text = currentId === DATA.selected_candidate_id
         ? `我确认候选 ${currentId}，预览数据 SHA-256: ${DATA_SHA256}，可以开始 Godot 灰盒。`
         : `我选择候选 ${currentId}，请将它设为推荐方案并重新生成待批准的 HTML 预演；现在不要开始 Godot 灰盒。`;
@@ -624,11 +1417,24 @@
       }
     });
     window.addEventListener("keydown", event => {
+      if (["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(event.target?.tagName)) return;
       keys.add(event.code);
       if (["ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
       if (event.code === "Space") jump();
       if (event.code === "KeyZ" || event.code === "KeyJ") attackFlash = .16;
-      if (event.code === "KeyR") resetPlayer();
+      if (event.code === "KeyR") {
+        setAutoTour(false);
+        resetPlayer();
+      }
+      if (event.code === "KeyT") setAutoTour(!autoTour);
+      if (CAMPAIGN && (event.code === "BracketLeft" || event.code === "BracketRight")) {
+        const current = CAMPAIGN.chapters.findIndex(chapter =>
+          Number(chapter.index) === Number(activeChapterIndex)
+        );
+        const delta = event.code === "BracketRight" ? 1 : -1;
+        const target = CAMPAIGN.chapters[Math.max(0, Math.min(CAMPAIGN.chapters.length - 1, current + delta))];
+        if (target) jumpToChapter(Number(target.index));
+      }
     });
     window.addEventListener("keyup", event => keys.delete(event.code));
     canvas.addEventListener("click", () => canvas.focus());
@@ -641,7 +1447,7 @@
       requestAnimationFrame(frame);
     }
 
-    selectCandidate(candidateSelect.value);
+    selectCandidate(candidateSelect.value, { preservePosition: false });
     canvas.focus();
     requestAnimationFrame(frame);
   </script>

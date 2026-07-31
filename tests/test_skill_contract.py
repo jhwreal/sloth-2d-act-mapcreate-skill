@@ -19,6 +19,8 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("grunt roster", text)
         self.assertIn("Boss mechanics", text)
         self.assertIn("interactive HTML", text)
+        self.assertIn("chapter jump", text)
+        self.assertIn("auto-tour", text)
         self.assertIn("explicit user approval", text)
         self.assertIn("--mode generate", text)
         self.assertNotIn("[TODO", text)
@@ -51,6 +53,14 @@ class SkillContractTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("__ACT_PREVIEW_DATA_JSON__", text)
         self.assertIn("__ACT_PREVIEW_DATA_SHA256__", text)
+        self.assertIn("__ACT_PREVIEW_PLAYER_SPRITE_DATA_URI__", text)
+        self.assertIn('id="chapterStrip"', text)
+        self.assertIn('id="autoTour"', text)
+        self.assertIn('id="scopeScrubber"', text)
+        self.assertIn('id="auditCard"', text)
+        self.assertIn('id="reviewDecision"', text)
+        self.assertIn('id="copyReviewFeedback"', text)
+        self.assertIn("localStorage", text)
         self.assertNotIn("https://", text)
         self.assertNotIn("http://", text)
         self.assertNotIn("<script src=", text)
@@ -69,6 +79,7 @@ class SkillContractTests(unittest.TestCase):
             "references/review-rubric.md",
             "references/star-tide-adapter.md",
             "references/html-preview-gate.md",
+            "references/campaign-html-preview.md",
             "assets/html-preview-template.html",
         )
         for relative_path in expected:

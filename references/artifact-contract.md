@@ -35,6 +35,16 @@ The command refuses to overwrite known files unless `--force` is passed. `--forc
 
 The untouched scaffold intentionally fails the plan gate. It becomes an authored plan only after game-context synthesis, the current-map audit in redesign mode, three candidate scores, selected candidate, rationale, and beat sheet are complete and recorded in `plan_evidence`.
 
+`scene_preview_data.json` includes a `review` object. Ordinary ACT previews use
+`mode: act`. Multi-chapter or long-level previews use `mode: campaign` plus a
+`campaign` object whose ordered chapter ranges cover every selected-candidate cell
+exactly once. Each chapter records a distinct traversal `form`, motif or backdrop
+shapes, palette, landmark, focus, scene note, available abilities, and stable range.
+Optional `review.checks` contains 1–12 objects with unique stable `id` and nonempty
+`label`; the renderer supplies the general ACT audit checklist when omitted. Worksheet
+results are browser-local review state, not preview data or manifest approval evidence.
+See `campaign-html-preview.md` for the complete long-review contract.
+
 ## 2. Manifest shape
 
 Schema version 1 uses this shape:
@@ -326,6 +336,7 @@ For `phase: preview`:
 - simulated systems must cover traversal geometry, camera/visibility, routes/rewards, pacing, checkpoints/recovery, world landmarks, and any required grunt/Boss content;
 - `uses_measured_metrics` must be true;
 - CLI validation must find the referenced JSON and HTML, recompute the JSON SHA-256, and verify that the HTML embeds the current data, hash, selected candidate, and manifest cells;
+- campaign preview data must cover the selected cells exactly once and pass the distinct chapter-silhouette rule;
 - user approval may remain false while the artifact is being presented.
 
 For `phase: greybox`:
@@ -384,10 +395,16 @@ Render the standalone HTML scene preview:
 ```bash
 python3 scripts/act_map_tool.py preview \
   --data <dir>/scene_preview_data.json \
-  --output <dir>/scene_preview.html
+  --output <dir>/scene_preview.html \
+  --player-sprite <optional-small-authorized-player-image.png>
 ```
 
-The renderer validates the preview JSON, embeds it into the offline HTML, prints its SHA-256, and never grants approval. Preview, greybox, and dressed CLI validation then re-reads those files; editing the JSON or leaving a stale HTML invalidates the gate even if the manifest was not updated.
+Omit `--player-sprite` when the fallback proxy is sufficient. The renderer validates
+the preview JSON, embeds it and any optional PNG/JPEG/WebP proxy into the offline HTML,
+prints the preview-data SHA-256 and separate static-sprite SHA-256, and never grants
+approval. Preview, greybox, and dressed CLI validation then re-reads those files;
+editing the JSON or leaving a stale HTML invalidates the gate even if the manifest was
+not updated.
 
 Validate:
 
