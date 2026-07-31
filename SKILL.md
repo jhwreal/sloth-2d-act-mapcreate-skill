@@ -1,11 +1,11 @@
 ---
 name: sloth-2d-act-mapcreate-skill
-description: Automatically design, generate, redesign, greybox, audit, and validate original Godot 4 2D side-scrolling ACT levels from the target game's world/background, real player verbs, grunt roster, Boss mechanics, and abstract classic-game level grammar. Use when Codex is asked to create a new stage or map from existing game content, improve a weak ACT, turn enemy and Boss designs into terrain/encounter structure, learn teaching/pacing/spatial principles from classics such as Mega Man, Castlevania, or Ninja Gaiden without copying protected expression, measure movement/combat/camera constraints, produce a cell-based beat sheet, build a protected data-driven greybox, collect playtest evidence, or verify reachability, fairness, originality, pacing, and visual readability. Includes a project adapter for Star Tide Battle (`age10_ninja_gaiden`).
+description: Automatically design, generate, redesign, preview, greybox, audit, and validate original Godot 4 2D side-scrolling ACT levels from the target game's world/background, real player verbs, grunt roster, Boss mechanics, and abstract classic-game level grammar. Use when Codex is asked to create a new stage or map from existing game content, improve a weak ACT, turn enemy and Boss designs into terrain/encounter structure, learn teaching/pacing/spatial principles from classics such as Mega Man, Castlevania, or Ninja Gaiden without copying protected expression, measure movement/combat/camera constraints, produce a cell-based beat sheet, build an interactive HTML scene simulation for user design approval before Godot implementation, create a protected data-driven greybox, collect playtest evidence, or verify reachability, fairness, originality, pacing, and visual readability. Includes a project adapter for Star Tide Battle (`age10_ninja_gaiden`).
 ---
 
 # Sloth 2D ACT Map Creator
 
-Automatically create an original new or redesigned Godot 2D ACT by synthesizing the target game's world, player abilities, grunt functions, and Boss exam with abstract lessons from classic levels. Implement a protected greybox and admit it to scene dressing only after runtime evidence passes.
+Automatically create an original new or redesigned Godot 2D ACT by synthesizing the target game's world, player abilities, grunt functions, and Boss exam with abstract lessons from classic levels. Always turn the selected design into an interactive HTML scene preview, show it to the user, and stop for explicit user approval before writing a Godot greybox. Admit an approved greybox to scene dressing only after runtime evidence passes.
 
 ## Choose the delivery depth
 
@@ -13,10 +13,12 @@ Match the workflow to the user's request:
 
 - For a new-level request, use greenfield generation: discover game context and runtime systems, then generate and select original candidates without requiring an existing source map.
 - For an audit, stop after discovery, measurement, and the prioritized current-map report.
-- For a design or redesign plan, continue through context synthesis, candidate generation, scoring, and the selected beat sheet; do not modify the runtime.
-- For a greybox build, complete every gate through independent review and P0/P1 repair.
+- For a design or redesign plan, continue through context synthesis, candidate generation, scoring, the selected beat sheet, and the HTML preview; do not modify the runtime.
+- For a greybox build, stop after producing and presenting the HTML preview unless the user has explicitly approved that exact preview revision. After approval, complete every gate through independent review and P0/P1 repair.
 - For scene dressing, require a previously accepted greybox and preserve its gameplay geometry.
-- When the user asks for automatic design, continue through all safe in-scope gates without pausing to ask which candidate to choose. Infer routine design choices from project authority, score three candidates, select the strongest viable one, record the decision, and continue.
+- When the user asks for automatic design, infer routine choices, score three candidates, recommend the strongest viable one, and build its preview without asking the user to select from prose. Automatic mode still stops at the HTML approval gate; silence, a prior ACT approval, or the agent's recommendation is not approval.
+
+Do not begin Godot scene/data implementation in the same turn that first presents a new preview. If the user requests changes, revise the design and HTML, invalidate the old hash, and ask again. Treat the preview as a mandatory Skill gate rather than a suggestion.
 
 Do not reinterpret a review-only request as permission to edit files.
 
@@ -29,6 +31,7 @@ For a strict read-only audit, do not run `init`, create reports, launch an impor
 - Read [classic-act-grammar.md](references/classic-act-grammar.md) when using classic games as design coordinates.
 - Read [measurement-and-validation.md](references/measurement-and-validation.md) before deriving geometry or claiming playability.
 - Read [artifact-contract.md](references/artifact-contract.md) before creating or validating the design package.
+- Read [html-preview-gate.md](references/html-preview-gate.md) before generating a new level, redesign, greybox, or implementation package.
 - Read [review-rubric.md](references/review-rubric.md) before comparing candidates or running adversarial review.
 - Read [star-tide-adapter.md](references/star-tide-adapter.md) whenever the target is 《星潮之战》, `age10_ninja_gaiden`, or the `godotforadventure` project.
 
@@ -118,6 +121,12 @@ Reject any candidate that treats the world as a cosmetic reskin, ignores active 
 
 If active movement, combat, damage, or camera measurements are missing or stale, label every candidate total `provisional`, award no measurement-dependent points without evidence, and do not use the winner to authorize geometry. Refresh the score after measurement before the greybox gate.
 
+## Preview and confirm before Godot
+
+After selecting a candidate, create `scene_preview_data.json` and render a standalone `scene_preview.html` with the bundled template. Simulate every cell, main and optional routes, measured traversal envelope, camera visibility, checkpoints/recovery, landmarks, selected grunt placements and ranges, and the Boss arena/response loop. Use simple original proxy art; the preview is for design truth, not final asset approval.
+
+Validate the preview package with `--phase preview`, show the HTML to the user, identify the recommended candidate, and stop. Record approval only when the user explicitly approves the current candidate and preview-data SHA-256. Never infer approval from “automatic,” from no reply, from approval of an older revision, or from a validator pass. See [html-preview-gate.md](references/html-preview-gate.md).
+
 ## Use read-only parallel review when available
 
 For full automatic generation or redesign, use three independent read-only reviewers when the runtime supports subagents:
@@ -163,7 +172,24 @@ python3 <skill-dir>/scripts/act_map_tool.py validate \
 
 Use `--phase greybox` only after implementation and actual runtime tests. Use `--phase dressed` only after visual work and geometry-drift checks. Treat a nonzero exit as a failed gate.
 
+Author and render the design preview:
+
+```bash
+python3 <skill-dir>/scripts/act_map_tool.py preview \
+  --data <project-output-dir>/scene_preview_data.json \
+  --output <project-output-dir>/scene_preview.html
+
+python3 <skill-dir>/scripts/act_map_tool.py validate \
+  --manifest <project-output-dir>/act_manifest.json \
+  --phase preview \
+  --report <project-output-dir>/preview_validation_report.md
+```
+
+Copy the renderer's SHA-256 into `design_preview.data_sha256`. Before approval, use `status: "ready_for_review"` and keep `user_approval.approved` false. After the user approves that exact revision, use `status: "approved"`, `approved_by: "user"`, and record the matching candidate ID, SHA-256, and approval-message evidence. Any preview-data change invalidates approval.
+
 ## Implement the greybox
+
+Enter this phase only after the exact HTML preview revision has explicit user approval. Treat absent, ambiguous, stale, or agent-authored approval as a hard stop.
 
 Prefer the project's existing data or `Resource` model. Extend it minimally only when it cannot express the selected beat sheet.
 
@@ -211,6 +237,7 @@ Report:
 - selected candidate and weighted score;
 - source scene when present and generated/redesign scene/data paths;
 - generated measurement, audit, beat-sheet, screenshot, telemetry, and validation artifacts;
+- HTML preview paths, selected candidate, preview-data SHA-256, approval evidence, and whether approval is still current;
 - tests and playthroughs actually run;
 - P0/P1 closure status;
 - installed or project integration status;

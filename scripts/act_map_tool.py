@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -14,11 +15,26 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 
 SCHEMA_VERSION = 1
-VALID_PHASES = ("plan", "greybox", "dressed")
+PREVIEW_SCHEMA_VERSION = 1
+VALID_PHASES = ("plan", "preview", "greybox", "dressed")
 VALID_TASK_MODES = ("generate", "redesign")
 VALID_STAGES = ("show", "test", "combine", "vary", "exam", "recovery")
 VALID_PRESSURES = ("low", "medium", "high")
 VALID_JUMP_CLASSES = ("normal", "hard", "optional")
+VALID_PREVIEW_STATUSES = (
+    "not_ready",
+    "ready_for_review",
+    "changes_requested",
+    "approved",
+)
+BASE_PREVIEW_SYSTEMS = {
+    "traversal_geometry",
+    "camera_and_visibility",
+    "routes_and_rewards",
+    "cell_pacing",
+    "checkpoints_and_recovery",
+    "world_landmarks",
+}
 STAGE_ORDER = {
     "show": 0,
     "test": 1,
@@ -28,6 +44,7 @@ STAGE_ORDER = {
 }
 ACT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 STABLE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 GENERIC_DECISIONS = (
     "walk right",
     "move right",
@@ -42,6 +59,7 @@ SCAFFOLD_FILES = (
     "act_redesign_plan.md",
     "act_validation_rules.md",
     "beat_sheet.csv",
+    "candidate_scorecard.md",
     "combat_spacing_metrics.md",
     "current_act_audit.md",
     "game_context.md",
@@ -49,7 +67,14 @@ SCAFFOLD_FILES = (
     "player_movement_metrics.md",
     "playtest_log.csv",
     "roster_boss_matrix.csv",
+    "scene_preview_data.json",
+    "scene_preview.html",
 )
+PREVIEW_TEMPLATE_PATH = (
+    Path(__file__).resolve().parents[1] / "assets" / "html-preview-template.html"
+)
+PREVIEW_DATA_MARKER = "__ACT_PREVIEW_DATA_JSON__"
+PREVIEW_HASH_MARKER = "__ACT_PREVIEW_DATA_SHA256__"
 
 
 class ToolError(Exception):
@@ -84,6 +109,8 @@ class ManifestValidator:
         self.normal_jump_limit: Optional[float] = None
         self.hard_jump_limit: Optional[float] = None
         self.min_landing_width: Optional[float] = None
+        self.preview_status = "missing"
+        self.preview_approved = False
 
     def add(self, severity: str, code: str, location: str, message: str) -> None:
         self.findings.append(Finding(severity, code, location, message))
@@ -103,6 +130,7 @@ class ManifestValidator:
         cell_ids, checkpoint_cells = self._validate_cells(
             manifest, metrics, thresholds, context
         )
+        self._validate_design_preview(manifest, context, cell_ids)
         self._validate_checkpoints(manifest, cell_ids, checkpoint_cells)
         self._validate_evidence(manifest, metrics)
         return self.findings
@@ -679,7 +707,7 @@ class ManifestValidator:
                 "$.player_metrics.measurement_sources",
                 "Measured metrics require at least one trace or test source.",
             )
-        elif self.phase in ("greybox", "dressed") and not sources:
+        elif self.phase in ("preview", "greybox", "dressed") and not sources:
             self.add(
                 "error",
                 "metrics.sources_gate",
@@ -816,7 +844,7 @@ class ManifestValidator:
             )
         if (
             authored
-            and self.phase in ("greybox", "dressed")
+            and self.phase in ("preview", "greybox", "dressed")
             and score_status != "measured"
         ):
             self.add(
@@ -1604,6 +1632,479 @@ class ManifestValidator:
                 run = []
         close_run(None)
 
+    def _validate_design_preview(
+        self,
+        manifest: Dict[str, Any],
+        context: Dict[str, Any],
+        cell_ids: Set[str],
+    ) -> None:
+        preview = manifest.get("design_preview")
+        if preview is None:
+            if self.legacy_manifest:
+                severity = (
+                    "warning" if self.phase == "plan" else "error"
+                )
+                self.add(
+                    severity,
+                    "preview.legacy_missing",
+                    "$.design_preview",
+                    (
+                        "Legacy schema-1 manifest has no HTML design-preview record. "
+                        "Add and approve a current preview before implementation."
+                    ),
+                )
+                return
+            severity = "warning" if self.phase == "plan" else "error"
+            self.add(
+                severity,
+                "preview.missing",
+                "$.design_preview",
+                (
+                    "Create an interactive HTML scene preview and obtain explicit "
+                    "user approval before entering the Godot greybox."
+                ),
+            )
+            return
+        if not isinstance(preview, dict):
+            self.add(
+                "error",
+                "preview.type",
+                "$.design_preview",
+                "design_preview must be an object.",
+            )
+            return
+
+        required = preview.get("required")
+        if required is not True:
+            self.add(
+                "error",
+                "preview.required",
+                "$.design_preview.required",
+                "The interactive HTML design preview is a mandatory Skill gate.",
+            )
+
+        authored = preview.get("authored")
+        if not isinstance(authored, bool):
+            self.add(
+                "error",
+                "preview.authored_type",
+                "$.design_preview.authored",
+                "authored must be a boolean.",
+            )
+            authored = False
+
+        status = preview.get("status")
+        if isinstance(status, str):
+            self.preview_status = status
+        if status not in VALID_PREVIEW_STATUSES:
+            self.add(
+                "error",
+                "preview.status",
+                "$.design_preview.status",
+                "status must be one of: %s."
+                % ", ".join(VALID_PREVIEW_STATUSES),
+            )
+
+        for key in ("html_path", "data_path", "data_sha256", "selected_candidate_id"):
+            value = preview.get(key)
+            if not isinstance(value, str):
+                self.add(
+                    "error",
+                    "preview.string_type",
+                    "$.design_preview.%s" % key,
+                    "%s must be a string." % key,
+                )
+            elif authored and not value.strip():
+                self.add(
+                    "error",
+                    "preview.string_missing",
+                    "$.design_preview.%s" % key,
+                    "%s is required for an authored preview." % key,
+                )
+
+        data_sha256 = preview.get("data_sha256")
+        if (
+            authored
+            and isinstance(data_sha256, str)
+            and not SHA256_RE.fullmatch(data_sha256)
+        ):
+            self.add(
+                "error",
+                "preview.hash",
+                "$.design_preview.data_sha256",
+                "data_sha256 must be a lowercase SHA-256 digest.",
+            )
+
+        selected_candidate = preview.get("selected_candidate_id")
+        plan_candidate = manifest.get("plan_evidence", {}).get(
+            "selected_candidate_id"
+        )
+        if (
+            authored
+            and isinstance(selected_candidate, str)
+            and isinstance(plan_candidate, str)
+            and selected_candidate != plan_candidate
+        ):
+            self.add(
+                "error",
+                "preview.candidate_mismatch",
+                "$.design_preview.selected_candidate_id",
+                "The HTML preview must show the selected plan candidate.",
+            )
+
+        covered = preview.get("covered_cell_ids")
+        if not isinstance(covered, list) or any(
+            not isinstance(item, str) or not item.strip() for item in covered
+        ):
+            self.add(
+                "error",
+                "preview.covered_cells_type",
+                "$.design_preview.covered_cell_ids",
+                "covered_cell_ids must be a list of nonempty cell IDs.",
+            )
+            covered_ids: Set[str] = set()
+        else:
+            covered_ids = set(covered)
+            unknown = covered_ids - cell_ids
+            if unknown:
+                self.add(
+                    "error",
+                    "preview.covered_cells_unknown",
+                    "$.design_preview.covered_cell_ids",
+                    "HTML preview references unknown cells: %s."
+                    % ", ".join(sorted(unknown)),
+                )
+
+        systems = preview.get("simulated_systems")
+        if not isinstance(systems, list) or any(
+            not isinstance(item, str) or not item.strip() for item in systems
+        ):
+            self.add(
+                "error",
+                "preview.systems_type",
+                "$.design_preview.simulated_systems",
+                "simulated_systems must be a list of nonempty strings.",
+            )
+            simulated_systems: Set[str] = set()
+        else:
+            simulated_systems = set(systems)
+
+        uses_measured = preview.get("uses_measured_metrics")
+        if not isinstance(uses_measured, bool):
+            self.add(
+                "error",
+                "preview.measured_type",
+                "$.design_preview.uses_measured_metrics",
+                "uses_measured_metrics must be a boolean.",
+            )
+            uses_measured = False
+
+        preview_gate = self.phase in ("preview", "greybox", "dressed")
+        if preview_gate:
+            if not authored:
+                self.add(
+                    "error",
+                    "preview.not_authored",
+                    "$.design_preview.authored",
+                    "Render the interactive HTML scene preview before this gate.",
+                )
+            if status not in ("ready_for_review", "approved"):
+                self.add(
+                    "error",
+                    "preview.not_ready",
+                    "$.design_preview.status",
+                    (
+                        "Preview must be ready for review or approved; requested "
+                        "changes require a new preview revision."
+                    ),
+                )
+            missing_cells = cell_ids - covered_ids
+            if missing_cells:
+                self.add(
+                    "error",
+                    "preview.cells_missing",
+                    "$.design_preview.covered_cell_ids",
+                    "HTML preview must cover every authored cell: %s."
+                    % ", ".join(sorted(missing_cells)),
+                )
+            required_systems = set(BASE_PREVIEW_SYSTEMS)
+            if context.get("grunt_ids"):
+                required_systems.add("grunt_encounters")
+            if context.get("boss_required") is True:
+                required_systems.add("boss_encounter")
+            missing_systems = required_systems - simulated_systems
+            if missing_systems:
+                self.add(
+                    "error",
+                    "preview.systems_missing",
+                    "$.design_preview.simulated_systems",
+                    "HTML preview is missing required simulation layers: %s."
+                    % ", ".join(sorted(missing_systems)),
+                )
+            if not uses_measured:
+                self.add(
+                    "error",
+                    "preview.unmeasured",
+                    "$.design_preview.uses_measured_metrics",
+                    "HTML traversal must use the active measured player envelope.",
+                )
+
+        approval = preview.get("user_approval")
+        if not isinstance(approval, dict):
+            self.add(
+                "error",
+                "preview.approval_type",
+                "$.design_preview.user_approval",
+                "user_approval must be an object.",
+            )
+            return
+        approved = approval.get("approved")
+        if not isinstance(approved, bool):
+            self.add(
+                "error",
+                "preview.approved_type",
+                "$.design_preview.user_approval.approved",
+                "approved must be a boolean.",
+            )
+            approved = False
+        self.preview_approved = approved is True
+        for key in (
+            "approved_by",
+            "approved_candidate_id",
+            "approved_data_sha256",
+            "evidence",
+        ):
+            if not isinstance(approval.get(key), str):
+                self.add(
+                    "error",
+                    "preview.approval_string_type",
+                    "$.design_preview.user_approval.%s" % key,
+                    "%s must be a string." % key,
+                )
+
+        if self.phase in ("greybox", "dressed"):
+            if status != "approved" or not approved:
+                self.add(
+                    "error",
+                    "preview.user_approval_required",
+                    "$.design_preview.user_approval.approved",
+                    (
+                        "Stop before Godot implementation until the user explicitly "
+                        "approves the current HTML preview revision."
+                    ),
+                )
+                return
+            approved_by = approval.get("approved_by")
+            if approved_by != "user":
+                self.add(
+                    "error",
+                    "preview.approved_by",
+                    "$.design_preview.user_approval.approved_by",
+                    'approved_by must be exactly "user"; the agent cannot self-approve.',
+                )
+            if approval.get("approved_candidate_id") != selected_candidate:
+                self.add(
+                    "error",
+                    "preview.approved_candidate_mismatch",
+                    "$.design_preview.user_approval.approved_candidate_id",
+                    "User approval must name the currently selected candidate.",
+                )
+            approved_hash = approval.get("approved_data_sha256")
+            if approved_hash != data_sha256:
+                self.add(
+                    "error",
+                    "preview.stale_approval",
+                    "$.design_preview.user_approval.approved_data_sha256",
+                    (
+                        "Preview data changed after approval. Regenerate the HTML and "
+                        "request approval for the new SHA-256 revision."
+                    ),
+                )
+            evidence_text = approval.get("evidence")
+            if not isinstance(evidence_text, str) or not evidence_text.strip():
+                self.add(
+                    "error",
+                    "preview.approval_evidence_missing",
+                    "$.design_preview.user_approval.evidence",
+                    "Record the user's explicit approval message or task-turn reference.",
+                )
+
+    def validate_preview_artifacts(
+        self,
+        manifest: Dict[str, Any],
+        manifest_path: Path,
+    ) -> None:
+        if self.phase not in ("preview", "greybox", "dressed"):
+            return
+        preview = manifest.get("design_preview")
+        if not isinstance(preview, dict) or preview.get("authored") is not True:
+            return
+
+        data_path = _resolve_manifest_artifact_path(
+            preview.get("data_path"), manifest_path
+        )
+        html_path = _resolve_manifest_artifact_path(
+            preview.get("html_path"), manifest_path
+        )
+        if data_path is None:
+            self.add(
+                "error",
+                "preview.data_file_path",
+                "$.design_preview.data_path",
+                "data_path must identify the rendered preview JSON.",
+            )
+            return
+        if html_path is None:
+            self.add(
+                "error",
+                "preview.html_file_path",
+                "$.design_preview.html_path",
+                "html_path must identify the standalone preview HTML.",
+            )
+            return
+
+        try:
+            data_bytes = data_path.read_bytes()
+        except FileNotFoundError:
+            self.add(
+                "error",
+                "preview.data_file_missing",
+                "$.design_preview.data_path",
+                "Preview data file does not exist: %s." % data_path,
+            )
+            return
+        actual_digest = hashlib.sha256(data_bytes).hexdigest()
+        recorded_digest = preview.get("data_sha256")
+        if actual_digest != recorded_digest:
+            self.add(
+                "error",
+                "preview.data_file_hash_mismatch",
+                "$.design_preview.data_sha256",
+                (
+                    "Preview JSON differs from the recorded SHA-256. Regenerate "
+                    "the HTML and obtain approval for the current data."
+                ),
+            )
+
+        try:
+            data = json.loads(data_bytes.decode("utf-8"))
+            _validate_preview_source_data(data)
+        except (UnicodeDecodeError, json.JSONDecodeError, ToolError) as exc:
+            self.add(
+                "error",
+                "preview.data_file_invalid",
+                "$.design_preview.data_path",
+                "Preview data file is invalid: %s." % exc,
+            )
+            return
+
+        selected_id = preview.get("selected_candidate_id")
+        if data.get("selected_candidate_id") != selected_id:
+            self.add(
+                "error",
+                "preview.data_candidate_mismatch",
+                "$.design_preview.selected_candidate_id",
+                "Preview JSON and manifest select different candidates.",
+            )
+        selected_data = next(
+            (
+                item
+                for item in data.get("candidates", [])
+                if item.get("id") == selected_id
+            ),
+            None,
+        )
+        if selected_data is not None:
+            manifest_cells = {
+                item.get("id")
+                for item in manifest.get("cells", [])
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            }
+            preview_cells = {
+                item.get("id")
+                for item in selected_data.get("cells", [])
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            }
+            if preview_cells != manifest_cells:
+                missing = sorted(manifest_cells - preview_cells)
+                extra = sorted(preview_cells - manifest_cells)
+                details = []
+                if missing:
+                    details.append("missing: %s" % ", ".join(missing))
+                if extra:
+                    details.append("extra: %s" % ", ".join(extra))
+                self.add(
+                    "error",
+                    "preview.data_cells_mismatch",
+                    "$.design_preview.covered_cell_ids",
+                    "Selected preview cells differ from the manifest (%s)."
+                    % "; ".join(details),
+                )
+
+            context = manifest.get("design_context")
+            if isinstance(context, dict):
+                grunt_roster = context.get("grunt_roster")
+                if (
+                    isinstance(grunt_roster, list)
+                    and grunt_roster
+                    and not selected_data.get("enemies")
+                ):
+                    self.add(
+                        "error",
+                        "preview.data_grunts_missing",
+                        "$.design_preview.simulated_systems",
+                        "Selected preview data does not contain the chosen grunt encounters.",
+                    )
+                boss = context.get("boss")
+                if (
+                    isinstance(boss, dict)
+                    and boss.get("required") is True
+                    and not selected_data.get("bosses")
+                ):
+                    self.add(
+                        "error",
+                        "preview.data_boss_missing",
+                        "$.design_preview.simulated_systems",
+                        "Selected preview data does not contain the required Boss encounter.",
+                    )
+
+        try:
+            html = html_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            self.add(
+                "error",
+                "preview.html_file_missing",
+                "$.design_preview.html_path",
+                "Standalone preview HTML does not exist: %s." % html_path,
+            )
+            return
+        except UnicodeDecodeError as exc:
+            self.add(
+                "error",
+                "preview.html_file_invalid",
+                "$.design_preview.html_path",
+                "Standalone preview HTML is not UTF-8: %s." % exc,
+            )
+            return
+
+        if actual_digest not in html:
+            self.add(
+                "error",
+                "preview.html_hash_mismatch",
+                "$.design_preview.html_path",
+                "Preview HTML does not identify the current JSON SHA-256.",
+            )
+        embedded_data = json.dumps(
+            data, ensure_ascii=False, separators=(",", ":")
+        ).replace("</", "<\\/")
+        if embedded_data not in html:
+            self.add(
+                "error",
+                "preview.html_data_mismatch",
+                "$.design_preview.html_path",
+                "Preview HTML does not embed the current preview JSON.",
+            )
+
     def _validate_checkpoints(
         self,
         manifest: Dict[str, Any],
@@ -1918,6 +2419,25 @@ def build_manifest(
             "selected_candidate_id": "",
             "selection_rationale": "",
         },
+        "design_preview": {
+            "required": True,
+            "authored": False,
+            "status": "not_ready",
+            "html_path": "scene_preview.html",
+            "data_path": "scene_preview_data.json",
+            "data_sha256": "",
+            "selected_candidate_id": "",
+            "covered_cell_ids": [],
+            "simulated_systems": [],
+            "uses_measured_metrics": False,
+            "user_approval": {
+                "approved": False,
+                "approved_by": "",
+                "approved_candidate_id": "",
+                "approved_data_sha256": "",
+                "evidence": "",
+            },
+        },
         "player_metrics": {
             "measured": False,
             "measurement_sources": [],
@@ -2065,6 +2585,12 @@ Score clarity-led, spatial-led, and balanced candidates against world fit, playe
             source_scene=source_scene or "[none: greenfield generation]",
             redesign_scene=redesign_scene,
         ),
+        "candidate_scorecard.md": """# ACT candidate scorecard
+
+Status: three structurally distinct candidates and evidence-backed scoring pending.
+
+Score clarity-led, spatial-led, and balanced candidates. Keep raw evidence, risks, viability-gate results, and the selected-candidate rationale. Candidate selection does not authorize Godot implementation: render the selected design as an interactive HTML scene preview and obtain explicit user approval first.
+""",
         "act_validation_rules.md": """# ACT validation rules
 
 Status: project-specific thresholds pending measurement.
@@ -2079,8 +2605,246 @@ Default provisional guardrails:
 - recovery after at most two consecutive high-pressure cells.
 
 Replace or extend defaults only with current project authority and evidence.
+
+Before any Godot greybox or formal-scene edit:
+
+- render a standalone interactive HTML scene preview from measured player metrics;
+- cover every cell, route, encounter, checkpoint, landmark, camera rule, and Boss arena;
+- show the preview to the user and stop;
+- record explicit user approval against the preview-data SHA-256;
+- regenerate and request approval again after any design revision.
 """,
     }
+
+
+def _build_preview_scaffold_data(
+    act_id: str,
+    viewport_width: float,
+    viewport_height: float,
+) -> Dict[str, Any]:
+    ground_height = max(48.0, viewport_height * 0.18)
+    ground_y = viewport_height - ground_height
+    cell_id = _stable_cell_id(act_id, 1)
+    return {
+        "schema_version": PREVIEW_SCHEMA_VERSION,
+        "act_id": act_id,
+        "title": "%s HTML design preview" % act_id,
+        "revision": "draft-01",
+        "selected_candidate_id": "",
+        "player": {
+            "width": 0.0,
+            "height": 0.0,
+            "run_speed": 0.0,
+            "jump_height": 0.0,
+            "jump_distance": 0.0,
+            "attack_reach": 0.0,
+            "spawn_x": 48.0,
+            "spawn_y": max(0.0, ground_y - 48.0),
+        },
+        "camera": {
+            "width": float(viewport_width),
+            "height": float(viewport_height),
+            "look_ahead": 0.0,
+        },
+        "candidates": [
+            {
+                "id": "replace-with-selected-candidate",
+                "label": "Replace with selected candidate",
+                "summary": "Author measured topology before showing this preview.",
+                "world": {
+                    "width": float(viewport_width),
+                    "height": float(viewport_height),
+                },
+                "cells": [
+                    {
+                        "id": cell_id,
+                        "label": "Draft cell",
+                        "start_x": 0.0,
+                        "end_x": float(viewport_width),
+                        "purpose": "Replace with the authored cell purpose.",
+                        "decision": "Replace with the authored player decision.",
+                        "stage": "show",
+                        "pressure": "low",
+                        "story_beat": "Replace with the target-world beat.",
+                        "landmark": "",
+                    }
+                ],
+                "platforms": [
+                    {
+                        "id": "draft-ground",
+                        "x": 0.0,
+                        "y": ground_y,
+                        "width": float(viewport_width),
+                        "height": ground_height,
+                        "kind": "solid",
+                        "label": "Draft ground",
+                    }
+                ],
+                "one_way_platforms": [],
+                "walls": [],
+                "hazards": [],
+                "enemies": [],
+                "bosses": [],
+                "checkpoints": [
+                    {
+                        "id": _checkpoint_id(act_id),
+                        "x": 48.0,
+                        "y": ground_y,
+                        "label": "Start",
+                    }
+                ],
+                "rewards": [],
+                "routes": [
+                    {
+                        "id": "main",
+                        "label": "Main route",
+                        "color": "#71e6d4",
+                        "points": [
+                            [48.0, ground_y - 24.0],
+                            [max(64.0, viewport_width - 48.0), ground_y - 24.0],
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def _validate_preview_source_data(data: Any) -> Dict[str, Any]:
+    if not isinstance(data, dict):
+        raise ToolError("preview data root must be a JSON object")
+    if data.get("schema_version") != PREVIEW_SCHEMA_VERSION:
+        raise ToolError(
+            "preview data schema_version must be %d" % PREVIEW_SCHEMA_VERSION
+        )
+    act_id = data.get("act_id")
+    if not isinstance(act_id, str) or not ACT_ID_RE.fullmatch(act_id):
+        raise ToolError("preview data act_id must be a stable lowercase identifier")
+    for key in ("title", "revision", "selected_candidate_id"):
+        value = data.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ToolError("preview data %s must be a nonempty string" % key)
+
+    player = data.get("player")
+    if not isinstance(player, dict):
+        raise ToolError("preview data player must be an object")
+    for key in (
+        "width",
+        "height",
+        "run_speed",
+        "jump_height",
+        "jump_distance",
+        "attack_reach",
+    ):
+        value = player.get(key)
+        if not _is_number(value) or float(value) <= 0.0:
+            raise ToolError("preview player %s must be greater than zero" % key)
+    for key in ("spawn_x", "spawn_y"):
+        if not _is_number(player.get(key)):
+            raise ToolError("preview player %s must be numeric" % key)
+
+    camera = data.get("camera")
+    if not isinstance(camera, dict):
+        raise ToolError("preview data camera must be an object")
+    for key in ("width", "height"):
+        value = camera.get(key)
+        if not _is_number(value) or float(value) <= 0.0:
+            raise ToolError("preview camera %s must be greater than zero" % key)
+
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        raise ToolError("preview data candidates must be a nonempty list")
+    seen: Set[str] = set()
+    selected = data["selected_candidate_id"]
+    for index, candidate in enumerate(candidates):
+        prefix = "preview candidate %d" % index
+        if not isinstance(candidate, dict):
+            raise ToolError("%s must be an object" % prefix)
+        candidate_id = candidate.get("id")
+        if (
+            not isinstance(candidate_id, str)
+            or not STABLE_ID_RE.fullmatch(candidate_id)
+        ):
+            raise ToolError("%s id must be a stable identifier" % prefix)
+        if candidate_id in seen:
+            raise ToolError("duplicate preview candidate id: %s" % candidate_id)
+        seen.add(candidate_id)
+        label = candidate.get("label")
+        if not isinstance(label, str) or not label.strip():
+            raise ToolError("%s label must be nonempty" % prefix)
+        world = candidate.get("world")
+        if not isinstance(world, dict):
+            raise ToolError("%s world must be an object" % prefix)
+        for key in ("width", "height"):
+            value = world.get(key)
+            if not _is_number(value) or float(value) <= 0.0:
+                raise ToolError(
+                    "%s world %s must be greater than zero" % (prefix, key)
+                )
+        cells = candidate.get("cells")
+        if not isinstance(cells, list) or not cells:
+            raise ToolError("%s cells must be a nonempty list" % prefix)
+        platforms = candidate.get("platforms")
+        if not isinstance(platforms, list) or not platforms:
+            raise ToolError("%s platforms must be a nonempty list" % prefix)
+        for collection in (
+            "one_way_platforms",
+            "walls",
+            "hazards",
+            "enemies",
+            "bosses",
+            "checkpoints",
+            "rewards",
+            "routes",
+        ):
+            if not isinstance(candidate.get(collection), list):
+                raise ToolError("%s %s must be a list" % (prefix, collection))
+    if selected not in seen:
+        raise ToolError(
+            "selected_candidate_id %r does not match a preview candidate" % selected
+        )
+    return data
+
+
+def _render_preview_document(data: Dict[str, Any], data_sha256: str) -> str:
+    try:
+        template = PREVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise ToolError(
+            "HTML preview template not found: %s" % PREVIEW_TEMPLATE_PATH
+        ) from exc
+    if PREVIEW_DATA_MARKER not in template or PREVIEW_HASH_MARKER not in template:
+        raise ToolError("HTML preview template is missing its data markers")
+    serialized = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    serialized = serialized.replace("</", "<\\/")
+    return (
+        template.replace(PREVIEW_DATA_MARKER, serialized)
+        .replace(PREVIEW_HASH_MARKER, data_sha256)
+    )
+
+
+def render_preview(args: argparse.Namespace) -> int:
+    data_path = Path(args.data).expanduser()
+    try:
+        data_bytes = data_path.read_bytes()
+    except FileNotFoundError as exc:
+        raise ToolError("preview data not found: %s" % data_path) from exc
+    try:
+        data = json.loads(data_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ToolError("invalid UTF-8 JSON preview data: %s" % exc) from exc
+    _validate_preview_source_data(data)
+    digest = hashlib.sha256(data_bytes).hexdigest()
+    output = Path(args.output).expanduser()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(_render_preview_document(data, digest), encoding="utf-8")
+    print("Rendered interactive HTML scene preview: %s" % output)
+    print("Preview data SHA-256: %s" % digest)
+    print(
+        "Show this exact revision to the user. Do not begin Godot implementation "
+        "until the user explicitly approves this hash."
+    )
+    return 0
 
 
 def initialize_package(args: argparse.Namespace) -> int:
@@ -2124,6 +2888,21 @@ def initialize_package(args: argparse.Namespace) -> int:
         args.act_id, source_scene, args.redesign_scene, args.task_mode
     ).items():
         (output / name).write_text(content, encoding="utf-8")
+
+    preview_data = _build_preview_scaffold_data(
+        args.act_id,
+        args.viewport_width,
+        args.viewport_height,
+    )
+    preview_data_bytes = (
+        json.dumps(preview_data, ensure_ascii=False, indent=2) + "\n"
+    ).encode("utf-8")
+    (output / "scene_preview_data.json").write_bytes(preview_data_bytes)
+    preview_digest = hashlib.sha256(preview_data_bytes).hexdigest()
+    (output / "scene_preview.html").write_text(
+        _render_preview_document(preview_data, preview_digest),
+        encoding="utf-8",
+    )
 
     cell = manifest["cells"][0]
     with (output / "beat_sheet.csv").open(
@@ -2249,6 +3028,10 @@ def initialize_package(args: argparse.Namespace) -> int:
         "source audit when applicable, candidate selection, and beat-sheet "
         "evidence are authored."
     )
+    print(
+        "Before Godot implementation, author scene_preview_data.json, render the "
+        "interactive HTML preview, show it to the user, and record explicit approval."
+    )
     return 0
 
 
@@ -2257,6 +3040,25 @@ def validate_manifest_data(
 ) -> Tuple[List[Finding], ManifestValidator]:
     validator = ManifestValidator(phase_override=phase_override)
     return validator.validate(manifest), validator
+
+
+def _resolve_manifest_artifact_path(
+    raw_path: Any,
+    manifest_path: Path,
+) -> Optional[Path]:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return None
+    candidate = Path(raw_path).expanduser()
+    if candidate.is_absolute():
+        return candidate
+    relative_candidates = (
+        manifest_path.parent / candidate,
+        Path.cwd() / candidate,
+    )
+    for resolved in relative_candidates:
+        if resolved.exists():
+            return resolved
+    return relative_candidates[0]
 
 
 def _load_manifest(path: Path) -> Any:
@@ -2295,6 +3097,9 @@ def render_report(
         "- Manifest: `%s`" % manifest_path,
         "- Task mode: `%s`" % validator.task_mode,
         "- Phase: `%s`" % validator.phase,
+        "- HTML preview status: `%s`" % validator.preview_status,
+        "- Explicit user approval: `%s`"
+        % ("yes" if validator.preview_approved else "no"),
         "- Result: **%s**" % result,
         "- Errors: %d" % counts["error"],
         "- Warnings: %d" % counts["warning"],
@@ -2350,6 +3155,8 @@ def validate_package(args: argparse.Namespace) -> int:
     manifest_path = Path(args.manifest).expanduser()
     manifest = _load_manifest(manifest_path)
     findings, validator = validate_manifest_data(manifest, args.phase)
+    if isinstance(manifest, dict):
+        validator.validate_preview_artifacts(manifest, manifest_path)
     counts = _severity_counts(findings)
 
     report = render_report(manifest_path, findings, validator)
@@ -2432,6 +3239,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Replace only known scaffold files in the exact output directory.",
     )
     init_parser.set_defaults(handler=initialize_package)
+
+    preview_parser = subparsers.add_parser(
+        "preview",
+        help="Render a standalone interactive HTML scene preview from authored JSON.",
+    )
+    preview_parser.add_argument(
+        "--data",
+        required=True,
+        help="Path to the authored scene_preview_data.json.",
+    )
+    preview_parser.add_argument(
+        "--output",
+        required=True,
+        help="Output path for the standalone scene_preview.html.",
+    )
+    preview_parser.set_defaults(handler=render_preview)
 
     validate_parser = subparsers.add_parser(
         "validate", help="Validate an ACT manifest and optional evidence gate."

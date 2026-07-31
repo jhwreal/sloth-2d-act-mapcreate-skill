@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2D ACT HTML 场景预演</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f5f0dd;
+      --muted: #9bb0bd;
+      --panel: rgba(8, 17, 29, 0.94);
+      --line: rgba(146, 210, 210, 0.28);
+      --cyan: #71e6d4;
+      --gold: #f3c969;
+      --red: #ff7d7d;
+      --violet: #c59cff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 75% 5%, rgba(63, 90, 153, 0.28), transparent 34rem),
+        linear-gradient(145deg, #07111f, #0d1d31 58%, #08131f);
+      font-family: Inter, "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+    }
+    button, select, input { font: inherit; }
+    header {
+      display: grid;
+      grid-template-columns: minmax(15rem, 1fr) auto;
+      gap: 1rem;
+      align-items: center;
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--line);
+      background: rgba(5, 12, 22, 0.88);
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      backdrop-filter: blur(12px);
+    }
+    h1 { margin: 0; font-size: clamp(1.05rem, 2vw, 1.45rem); }
+    .subtitle { margin-top: .25rem; color: var(--muted); font-size: .85rem; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      padding: .4rem .65rem;
+      border: 1px solid rgba(243, 201, 105, .45);
+      border-radius: 999px;
+      color: var(--gold);
+      font-size: .78rem;
+      white-space: nowrap;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      min-height: calc(100vh - 5rem);
+    }
+    .stage {
+      min-width: 0;
+      padding: 1rem;
+      display: grid;
+      grid-template-rows: auto minmax(24rem, 1fr) auto;
+      gap: .75rem;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .55rem;
+      align-items: center;
+    }
+    .toolbar label {
+      display: inline-flex;
+      gap: .35rem;
+      align-items: center;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+    select, button {
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: .55rem;
+      background: #0d1a2a;
+      padding: .48rem .7rem;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--cyan); }
+    button.primary {
+      color: #061813;
+      border-color: var(--cyan);
+      background: var(--cyan);
+      font-weight: 700;
+    }
+    .canvas-shell {
+      position: relative;
+      min-height: 24rem;
+      border: 1px solid var(--line);
+      border-radius: .85rem;
+      overflow: hidden;
+      background: #07101c;
+      box-shadow: 0 1.25rem 4rem rgba(0,0,0,.3);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 24rem;
+      image-rendering: pixelated;
+      outline: none;
+    }
+    .mode-label {
+      position: absolute;
+      left: .7rem;
+      top: .7rem;
+      padding: .35rem .55rem;
+      color: var(--cyan);
+      background: rgba(4, 12, 20, .78);
+      border: 1px solid rgba(113, 230, 212, .3);
+      border-radius: .45rem;
+      font-size: .75rem;
+      pointer-events: none;
+    }
+    .help {
+      color: var(--muted);
+      font-size: .8rem;
+      line-height: 1.55;
+    }
+    aside {
+      padding: 1rem;
+      border-left: 1px solid var(--line);
+      background: var(--panel);
+      overflow: auto;
+    }
+    .card {
+      margin-bottom: .75rem;
+      padding: .85rem;
+      border: 1px solid var(--line);
+      border-radius: .7rem;
+      background: rgba(16, 31, 49, .68);
+    }
+    .card h2 {
+      margin: 0 0 .6rem;
+      font-size: .92rem;
+      color: var(--gold);
+    }
+    .card p, .card dd {
+      margin: .25rem 0;
+      color: #d8e4e7;
+      font-size: .82rem;
+      line-height: 1.55;
+    }
+    dl { margin: 0; }
+    dt {
+      margin-top: .55rem;
+      color: var(--muted);
+      font-size: .72rem;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .hash {
+      overflow-wrap: anywhere;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: .72rem;
+      color: var(--cyan);
+    }
+    .legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .4rem;
+      font-size: .75rem;
+      color: var(--muted);
+    }
+    .swatch {
+      width: .75rem;
+      height: .75rem;
+      display: inline-block;
+      margin-right: .35rem;
+      border-radius: .15rem;
+      vertical-align: -.08rem;
+    }
+    .warning {
+      color: #ffdca0;
+      border-color: rgba(243, 201, 105, .38);
+    }
+    @media (max-width: 920px) {
+      header { grid-template-columns: 1fr; }
+      main { grid-template-columns: 1fr; }
+      aside { border-left: 0; border-top: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="title">2D ACT HTML 场景预演</h1>
+      <div class="subtitle" id="revision">设计确认阶段 · 尚未进入 Godot</div>
+    </div>
+    <div class="badge">HTML DESIGN GATE · 不是最终美术</div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="toolbar">
+        <label>候选
+          <select id="candidate"></select>
+        </label>
+        <button id="reset">重置角色</button>
+        <button id="overview">全图 / 跟随</button>
+        <label><input id="showCells" type="checkbox" checked>分区</label>
+        <label><input id="showRoutes" type="checkbox" checked>路线</label>
+        <label><input id="showRanges" type="checkbox" checked>威胁范围</label>
+        <label><input id="showLabels" type="checkbox" checked>标签</label>
+      </div>
+
+      <div class="canvas-shell">
+        <canvas id="scene" width="1280" height="720" tabindex="0"></canvas>
+        <div class="mode-label" id="mode">跟随模式</div>
+      </div>
+
+      <div class="help">
+        ←/→ 或 A/D 移动，空格跳跃，Z/J 模拟攻击，R 重置。此预演用于确认地形轮廓、视野、路线、节奏、杂兵位置与 Boss 场地；角色手感、碰撞和演出仍以 Godot 实测为准。
+      </div>
+    </section>
+
+    <aside>
+      <section class="card">
+        <h2>当前区段</h2>
+        <dl id="cellInfo"></dl>
+      </section>
+
+      <section class="card">
+        <h2>候选摘要</h2>
+        <p id="candidateSummary"></p>
+      </section>
+
+      <section class="card">
+        <h2>图例</h2>
+        <div class="legend">
+          <span><i class="swatch" style="background:#f5f0dd"></i>可站立面</span>
+          <span><i class="swatch" style="background:#71e6d4"></i>单向平台</span>
+          <span><i class="swatch" style="background:#ff7d7d"></i>危险</span>
+          <span><i class="swatch" style="background:#f3c969"></i>杂兵</span>
+          <span><i class="swatch" style="background:#c59cff"></i>Boss</span>
+          <span><i class="swatch" style="background:#74a9ff"></i>检查点</span>
+        </div>
+      </section>
+
+      <section class="card warning">
+        <h2>批准的精确版本</h2>
+        <dt>候选 ID</dt>
+        <p class="hash" id="selectedId"></p>
+        <dt>数据 SHA-256</dt>
+        <p class="hash" id="hash"></p>
+        <button class="primary" id="copyApproval">复制批准文本</button>
+        <p>设计数据发生任何变化后必须重新生成 HTML，并重新确认新哈希。</p>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    "use strict";
+    const DATA = __ACT_PREVIEW_DATA_JSON__;
+    const DATA_SHA256 = "__ACT_PREVIEW_DATA_SHA256__";
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const candidateSelect = document.getElementById("candidate");
+    const keys = new Set();
+    const toggles = {
+      cells: document.getElementById("showCells"),
+      routes: document.getElementById("showRoutes"),
+      ranges: document.getElementById("showRanges"),
+      labels: document.getElementById("showLabels"),
+    };
+    let candidate = null;
+    let overview = false;
+    let lastTime = performance.now();
+    let attackFlash = 0;
+    let player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false };
+
+    document.getElementById("title").textContent = DATA.title || "2D ACT HTML 场景预演";
+    document.getElementById("revision").textContent =
+      `设计确认阶段 · ${DATA.revision || "未标注修订"} · 尚未进入 Godot`;
+    document.getElementById("hash").textContent = DATA_SHA256;
+
+    for (const item of DATA.candidates || []) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = `${item.label || item.id}${item.id === DATA.selected_candidate_id ? "（推荐）" : ""}`;
+      candidateSelect.append(option);
+    }
+    candidateSelect.value = DATA.selected_candidate_id || candidateSelect.options[0]?.value || "";
+
+    function selectCandidate(id) {
+      candidate = (DATA.candidates || []).find(item => item.id === id) || DATA.candidates?.[0];
+      document.getElementById("selectedId").textContent = candidate?.id || "未设置";
+      document.getElementById("candidateSummary").textContent =
+        candidate?.summary || "尚未填写候选摘要。";
+      resetPlayer();
+    }
+
+    function resetPlayer() {
+      const spec = DATA.player || {};
+      player = {
+        x: Number(spec.spawn_x || 48),
+        y: Number(spec.spawn_y || 0),
+        vx: 0,
+        vy: 0,
+        grounded: false,
+      };
+    }
+
+    function allSurfaces() {
+      return [
+        ...(candidate?.platforms || []),
+        ...(candidate?.one_way_platforms || []),
+      ];
+    }
+
+    function update(dt) {
+      if (!candidate || overview) return;
+      const spec = DATA.player || {};
+      const runSpeed = Number(spec.run_speed || 220);
+      const direction =
+        (keys.has("ArrowRight") || keys.has("KeyD") ? 1 : 0) -
+        (keys.has("ArrowLeft") || keys.has("KeyA") ? 1 : 0);
+      player.vx += (direction * runSpeed - player.vx) * Math.min(1, dt * 14);
+      if (!direction) player.vx *= Math.max(0, 1 - dt * 12);
+      player.vy += 1100 * dt;
+
+      const width = Number(spec.width || 28);
+      const height = Number(spec.height || 44);
+      const previousBottom = player.y + height;
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+      player.grounded = false;
+
+      for (const surface of allSurfaces()) {
+        const sx = Number(surface.x || 0);
+        const sy = Number(surface.y || 0);
+        const sw = Number(surface.width || 0);
+        const nextBottom = player.y + height;
+        const overlapsX = player.x + width > sx && player.x < sx + sw;
+        if (overlapsX && player.vy >= 0 && previousBottom <= sy + 5 && nextBottom >= sy) {
+          player.y = sy - height;
+          player.vy = 0;
+          player.grounded = true;
+        }
+      }
+
+      const world = candidate.world || {};
+      player.x = Math.max(0, Math.min(Number(world.width || 640) - width, player.x));
+      if (player.y > Number(world.height || 360) + 180) resetPlayer();
+      attackFlash = Math.max(0, attackFlash - dt);
+    }
+
+    function jump() {
+      if (!player.grounded || overview) return;
+      const height = Math.max(24, Number(DATA.player?.jump_height || 64));
+      player.vy = -Math.sqrt(2 * 1100 * height);
+      player.grounded = false;
+    }
+
+    function cameraFrame() {
+      const world = candidate?.world || { width: 640, height: 360 };
+      if (overview) {
+        return {
+          x: 0,
+          y: 0,
+          width: Number(world.width || 640),
+          height: Number(world.height || 360),
+        };
+      }
+      const camera = DATA.camera || { width: 640, height: 360 };
+      const look = Number(camera.look_ahead || 0);
+      const width = Number(camera.width || 640);
+      const height = Number(camera.height || 360);
+      const maxX = Math.max(0, Number(world.width || width) - width);
+      return {
+        x: Math.max(0, Math.min(maxX, player.x - width * .38 + Math.sign(player.vx) * look)),
+        y: 0,
+        width,
+        height,
+      };
+    }
+
+    function transform(frame) {
+      const scale = Math.min(canvas.width / frame.width, canvas.height / frame.height);
+      const padX = (canvas.width - frame.width * scale) / 2;
+      const padY = (canvas.height - frame.height * scale) / 2;
+      return {
+        scale, padX, padY,
+        x(value) { return padX + (value - frame.x) * scale; },
+        y(value) { return padY + (value - frame.y) * scale; },
+      };
+    }
+
+    function rect(item, t, fill, stroke = null) {
+      const x = t.x(Number(item.x || 0));
+      const y = t.y(Number(item.y || 0));
+      const w = Number(item.width || 0) * t.scale;
+      const h = Number(item.height || 0) * t.scale;
+      ctx.fillStyle = fill;
+      ctx.fillRect(x, y, w, h);
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+
+    function label(text, x, y, t, color = "#dbe8e7") {
+      if (!toggles.labels.checked || !text) return;
+      ctx.fillStyle = "rgba(3, 10, 18, .82)";
+      const px = t.x(x);
+      const py = t.y(y);
+      ctx.font = "16px system-ui";
+      const width = ctx.measureText(text).width + 14;
+      ctx.fillRect(px - 4, py - 18, width, 24);
+      ctx.fillStyle = color;
+      ctx.fillText(text, px + 3, py);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!candidate) return;
+      const frame = cameraFrame();
+      const t = transform(frame);
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, "#0d2a45");
+      gradient.addColorStop(1, "#07111d");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (toggles.cells.checked) {
+        const colors = {
+          low: "rgba(80, 180, 170, .08)",
+          medium: "rgba(243, 201, 105, .08)",
+          high: "rgba(255, 90, 110, .10)",
+        };
+        for (const cell of candidate.cells || []) {
+          const x = t.x(Number(cell.start_x || 0));
+          const width = (Number(cell.end_x || 0) - Number(cell.start_x || 0)) * t.scale;
+          ctx.fillStyle = colors[cell.pressure] || colors.low;
+          ctx.fillRect(x, 0, width, canvas.height);
+          ctx.strokeStyle = "rgba(190, 220, 225, .2)";
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, canvas.height);
+          ctx.stroke();
+          label(`${cell.id} · ${cell.stage || ""}`, Number(cell.start_x || 0) + 12, 28, t, "#9bded7");
+          if (cell.landmark) {
+            label(`◆ ${cell.landmark}`, Number(cell.start_x || 0) + 24, 64, t, "#f3c969");
+          }
+        }
+      }
+
+      if (toggles.routes.checked) {
+        for (const route of candidate.routes || []) {
+          const points = route.points || [];
+          if (points.length < 2) continue;
+          ctx.strokeStyle = route.color || "#71e6d4";
+          ctx.lineWidth = 4;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          points.forEach((point, index) => {
+            const x = t.x(Number(point[0] || 0));
+            const y = t.y(Number(point[1] || 0));
+            index ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          });
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      for (const item of candidate.platforms || []) rect(item, t, "#f5f0dd", "#6f8792");
+      for (const item of candidate.one_way_platforms || []) rect(item, t, "#71e6d4", "#d8fff7");
+      for (const item of candidate.walls || []) rect(item, t, "#a9b9c6", "#d7e1e8");
+      for (const item of candidate.hazards || []) {
+        rect(item, t, "#ff7d7d", "#ffd2d2");
+        label(item.label || item.id, Number(item.x || 0), Number(item.y || 0) - 8, t, "#ffb5b5");
+      }
+
+      for (const item of candidate.checkpoints || []) {
+        const x = t.x(Number(item.x || 0));
+        const y = t.y(Number(item.y || 0));
+        ctx.fillStyle = "#74a9ff";
+        ctx.beginPath();
+        ctx.moveTo(x, y - 12);
+        ctx.lineTo(x + 10, y);
+        ctx.lineTo(x, y + 12);
+        ctx.lineTo(x - 10, y);
+        ctx.closePath();
+        ctx.fill();
+        label(item.label || item.id, Number(item.x || 0) + 12, Number(item.y || 0) - 10, t, "#9ec1ff");
+      }
+
+      for (const item of candidate.rewards || []) {
+        const x = t.x(Number(item.x || 0));
+        const y = t.y(Number(item.y || 0));
+        ctx.fillStyle = "#ffe47c";
+        ctx.beginPath();
+        ctx.arc(x, y, 8, 0, Math.PI * 2);
+        ctx.fill();
+        label(item.label || item.id, Number(item.x || 0) + 10, Number(item.y || 0), t, "#ffe9a1");
+      }
+
+      const drawActor = (item, color, boss) => {
+        const width = Number(item.width || (boss ? 52 : 30));
+        const height = Number(item.height || (boss ? 74 : 40));
+        const x = Number(item.x || 0);
+        const y = Number(item.y || 0) - height;
+        rect({ x, y, width, height }, t, color, "#ffffff");
+        if (toggles.ranges.checked) {
+          const range = Number(item.activation_range || item.attack_range || 0);
+          if (range > 0) {
+            ctx.strokeStyle = boss ? "rgba(197,156,255,.55)" : "rgba(243,201,105,.5)";
+            ctx.setLineDash([7, 7]);
+            ctx.strokeRect(t.x(x - range), t.y(y), range * 2 * t.scale, height * t.scale);
+            ctx.setLineDash([]);
+          }
+        }
+        label(item.label || item.id, x, y - 8, t, color);
+      };
+      for (const item of candidate.enemies || []) drawActor(item, "#f3c969", false);
+      for (const item of candidate.bosses || []) drawActor(item, "#c59cff", true);
+
+      if (!overview) {
+        const spec = DATA.player || {};
+        const width = Number(spec.width || 28);
+        const height = Number(spec.height || 44);
+        rect({ x: player.x, y: player.y, width, height }, t, "#71e6d4", "#ffffff");
+        if (attackFlash > 0) {
+          const reach = Number(spec.attack_reach || 60);
+          ctx.strokeStyle = "#fff0a8";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.arc(t.x(player.x + width), t.y(player.y + height * .5), reach * t.scale, -.7, .7);
+          ctx.stroke();
+        }
+      }
+
+      drawMinimap(frame);
+      updateCellInfo();
+    }
+
+    function drawMinimap(frame) {
+      const worldWidth = Number(candidate.world?.width || 640);
+      const x = 24;
+      const y = canvas.height - 34;
+      const width = canvas.width - 48;
+      ctx.fillStyle = "rgba(2, 8, 14, .72)";
+      ctx.fillRect(x, y, width, 12);
+      for (const cell of candidate.cells || []) {
+        const start = x + Number(cell.start_x || 0) / worldWidth * width;
+        const end = x + Number(cell.end_x || 0) / worldWidth * width;
+        ctx.fillStyle =
+          cell.pressure === "high" ? "#b24c67" :
+          cell.pressure === "medium" ? "#a98843" : "#347d79";
+        ctx.fillRect(start, y, Math.max(2, end - start), 12);
+      }
+      ctx.strokeStyle = "#ffffff";
+      ctx.strokeRect(
+        x + frame.x / worldWidth * width,
+        y - 2,
+        frame.width / worldWidth * width,
+        16
+      );
+    }
+
+    function currentCell() {
+      if (!candidate) return null;
+      const x = overview ? 0 : player.x + Number(DATA.player?.width || 28) / 2;
+      return (candidate.cells || []).find(cell =>
+        x >= Number(cell.start_x || 0) && x < Number(cell.end_x || 0)
+      ) || candidate.cells?.[0] || null;
+    }
+
+    function updateCellInfo() {
+      const cell = currentCell();
+      const info = document.getElementById("cellInfo");
+      if (!cell) {
+        info.innerHTML = "<dd>没有区段数据。</dd>";
+        return;
+      }
+      const rows = [
+        ["ID", cell.id],
+        ["目的", cell.purpose],
+        ["玩家决策", cell.decision],
+        ["教学阶段", cell.stage],
+        ["压力", cell.pressure],
+        ["世界叙事", cell.story_beat],
+        ["地标", cell.landmark || "—"],
+      ];
+      info.innerHTML = rows.map(([key, value]) =>
+        `<dt>${escapeHtml(key)}</dt><dd>${escapeHtml(String(value || "—"))}</dd>`
+      ).join("");
+    }
+
+    function escapeHtml(value) {
+      return value.replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    candidateSelect.addEventListener("change", () => selectCandidate(candidateSelect.value));
+    document.getElementById("reset").addEventListener("click", resetPlayer);
+    document.getElementById("overview").addEventListener("click", () => {
+      overview = !overview;
+      document.getElementById("mode").textContent = overview ? "全图模式" : "跟随模式";
+    });
+    document.getElementById("copyApproval").addEventListener("click", async () => {
+      const currentId = candidate?.id || DATA.selected_candidate_id;
+      const text = currentId === DATA.selected_candidate_id
+        ? `我确认候选 ${currentId}，预览数据 SHA-256: ${DATA_SHA256}，可以开始 Godot 灰盒。`
+        : `我选择候选 ${currentId}，请将它设为推荐方案并重新生成待批准的 HTML 预演；现在不要开始 Godot 灰盒。`;
+      try {
+        await navigator.clipboard.writeText(text);
+        document.getElementById("copyApproval").textContent = "已复制";
+      } catch {
+        prompt("复制下面的批准文本：", text);
+      }
+    });
+    window.addEventListener("keydown", event => {
+      keys.add(event.code);
+      if (["ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
+      if (event.code === "Space") jump();
+      if (event.code === "KeyZ" || event.code === "KeyJ") attackFlash = .16;
+      if (event.code === "KeyR") resetPlayer();
+    });
+    window.addEventListener("keyup", event => keys.delete(event.code));
+    canvas.addEventListener("click", () => canvas.focus());
+
+    function frame(now) {
+      const dt = Math.min(.033, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(frame);
+    }
+
+    selectCandidate(candidateSelect.value);
+    canvas.focus();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

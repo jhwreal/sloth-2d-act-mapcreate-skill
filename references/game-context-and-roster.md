@@ -66,6 +66,8 @@ Separate:
 
 Do not invent a player verb to rescue a candidate. If the desired level needs an absent verb, stop before implementation and report the dependency.
 
+Before showing the HTML preview, map every tutorial instruction to one of these verified verbs. If the beat instead teaches an enemy or Boss behavior, name it as an enemy warning-and-counterplay lesson. Never describe `guard-counter`, `parry`, `dash`, or another enemy action as something the player performs merely because the animation or code uses that name.
+
 ## 4. Grunt-role matrix
 
 Treat the selected `grunt_roster` as a design kit. Read real behavior before assigning a role.
@@ -131,6 +133,8 @@ Boss exam
 ```
 
 Foreshadow the response principle, not the Boss's distinctive animation or full attack. For example, a wide Boss sweep may be prepared by an original environmental warning that teaches “leave the lit lane,” while the Boss keeps its own authored expression.
+
+Use the HTML preview to test this distinction before Godot work. A separate full-Boss duplicate, mandatory observation gate, or text-only explanation is not automatically valid foreshadowing. The preview must show what the player actually sees, decides, and does with existing verbs.
 
 Mark one cell `boss_encounter: true` when the ACT includes the Boss. Every item in `foreshadowing_requirements` must appear in at least one earlier cell's `boss_foreshadowing`. Do not introduce a mandatory Boss rule for the first time during a lethal phase.
 

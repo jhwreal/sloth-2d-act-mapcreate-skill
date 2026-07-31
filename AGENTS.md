@@ -26,6 +26,7 @@ Depending on requested depth, produce:
 - a cell-based current-map audit when a source level exists;
 - three original generation/redesign candidates and a scored selection;
 - an ACT manifest and beat sheet;
+- a standalone interactive HTML scene simulation and preview-data approval hash;
 - a separate generated/redesign greybox scene/data package;
 - debug overlays and playtest telemetry;
 - runtime screenshots, traces, and validation reports;
@@ -38,7 +39,7 @@ Do not store user media, copyrighted level captures, credentials, complete vendo
 
 1. Measure the active controller before deriving geometry.
 2. Derive topology from the target game's world, player verbs, selected grunts, and Boss before applying classic grammar.
-3. Preserve the formal level until the user explicitly approves replacement.
+3. Preserve the formal level and do not begin Godot implementation until the user explicitly approves the current HTML preview revision.
 4. Never change controller parameters merely to make authored geometry pass.
 5. Treat classic games as abstract design coordinates, not layout or expression sources.
 6. Give each cell one primary purpose, one meaningful player decision, and one target-world beat.
@@ -52,11 +53,15 @@ Do not store user media, copyrighted level captures, credentials, complete vendo
 14. Do not call a partial slice, metadata assertion, or teleported test a playable full ACT.
 15. Keep strict read-only audits free of scaffold, report, importer, cache, and project writes.
 16. Label candidate scoring provisional until it is refreshed against current measured source/build evidence.
+17. Treat the HTML preview as a blocking design gate: automatic mode may recommend and render, but only the user may approve.
+18. Invalidate approval whenever preview data or its SHA-256 changes.
+19. Map every tutorial to a real player verb or a real enemy warning-and-counterplay pair; never teach a nonexistent action.
 
 ## Implementation rules
 
 - Keep `SKILL.md` concise and route detailed material through direct references.
 - Use Python's standard library only for `scripts/act_map_tool.py`.
+- Keep the HTML preview offline and self-contained; use no CDN, analytics, remote font, or network runtime.
 - Keep the manifest schema backward-compatible within schema version 1. Legacy manifests without `task_mode` or `design_context` must remain readable; new manifests must enforce the context contract. If a breaking change is necessary, increment the schema and update tests and references together.
 - Reject unsafe overwrites by default. `init --force` may replace only the known scaffold files in the exact requested output directory and must not delete other files.
 - Return nonzero exit codes for malformed input and validation errors.
@@ -99,11 +104,16 @@ The Skill is acceptable only when:
 - the CLI generates a complete scaffold without overwriting unknown files;
 - greenfield `generate` mode works without a source scene, while `redesign` mode requires one;
 - a valid plan manifest passes;
+- a measured interactive preview passes the preview gate before approval;
+- the greybox gate rejects a missing, ambiguous, agent-authored, or stale user approval;
+- preview validation rejects changed JSON, stale HTML, mismatched candidates, and missing manifest cells in the on-disk artifacts;
+- the preview renderer embeds authored JSON into a standalone HTML file and prints the exact SHA-256;
 - an untouched scaffold fails until game context, source audit when applicable, candidate selection, rationale, and beat-sheet evidence are authored;
 - an authored new manifest cannot omit background, player verbs, grunt selection/rationale, Boss design/rationale, classic abstractions, or their cell links;
 - an unmeasured plan cannot claim measured candidate scoring;
 - blind jumps, excessive jump distance, narrow landings, excessive threats, invalid teaching order, excessive pressure, source/greybox path collision, and missing runtime evidence are detected;
 - all direct references named in `SKILL.md` exist;
+- the bundled HTML template exists and contains no remote dependency;
 - no sample claims measurement or playability without evidence;
 - the Star Tide adapter reflects the continuous side-scroll runtime and does not revive fixed-room wave design;
 - source and installed critical files match.

@@ -60,6 +60,8 @@ Do not infer a grunt or Boss mechanic from an ID alone. If a placement reference
 
 For a new Star Tide chapter, use `task_mode: generate` and no source scene. For improving an existing chapter, use `task_mode: redesign`, preserve the active source data/scene, and write a separate generated/redesign path.
 
+Before writing either path, render the complete chapter design as the Skill's interactive HTML preview and wait for explicit user approval of the current hash. The preview must use Alice's active verbs, current grunt roles, and actual Boss response loop. In particular, do not present a Boss `guard-counter` animation as an Alice guard/parry verb when the active controller has no such action. Teach “read the warning, evade, and punish recovery” through actions Alice really possesses.
+
 ## Project constraints to confirm
 
 The July 2026 project profile uses:
@@ -188,6 +190,8 @@ For a Star Tide Battle redesign, require:
 - current full project check after targeted contracts.
 
 A chapter slice proves only that slice. A full six-stage or twelve-chapter claim requires evidence for the full claimed scope.
+
+The HTML preview is the first acceptance surface for a chapter. Include the continuous world silhouette, all cell boundaries, upper/lower routes, wall interactions, ordinary-enemy support surfaces, camera look-ahead, local Boss lock/release, checkpoints, and post-Boss exit. A static long-map image or a polished background over generic horizontal bars does not satisfy the preview gate.
 
 ## Art and sprite boundaries
 

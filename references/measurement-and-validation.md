@@ -229,6 +229,8 @@ Use explicit states:
 
 - `unmeasured`: inferred from code or document only;
 - `measured`: repeatable active-runtime trace exists;
+- `preview_ready`: the measured interactive HTML scene simulation is rendered and ready for user review;
+- `preview_approved`: the user explicitly approved the selected candidate and current preview-data SHA-256;
 - `greybox_passed`: runtime load, main route, evidence, and P0/P1 closure pass;
 - `dressed_passed`: visual work passes without gameplay-geometry drift;
 - `human_review_pending`: automation passes but feel/readability remains unconfirmed.

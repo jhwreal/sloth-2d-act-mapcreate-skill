@@ -19,6 +19,7 @@ act_manifest.json
 act_redesign_plan.md
 act_validation_rules.md
 beat_sheet.csv
+candidate_scorecard.md
 combat_spacing_metrics.md
 current_act_audit.md
 game_context.md
@@ -26,6 +27,8 @@ jump_envelope.csv
 player_movement_metrics.md
 playtest_log.csv
 roster_boss_matrix.csv
+scene_preview_data.json
+scene_preview.html
 ```
 
 The command refuses to overwrite known files unless `--force` is passed. `--force` replaces only those known scaffold files in the exact output directory; it does not delete other content.
@@ -106,6 +109,25 @@ Schema version 1 uses this shape:
     "candidate_scorecard_path": "docs/level_design/moon_archive/candidate_scorecard.md",
     "selected_candidate_id": "balanced",
     "selection_rationale": "The balanced candidate scored highest and passed all viability gates."
+  },
+  "design_preview": {
+    "required": true,
+    "authored": false,
+    "status": "not_ready",
+    "html_path": "docs/level_design/moon_archive/scene_preview.html",
+    "data_path": "docs/level_design/moon_archive/scene_preview_data.json",
+    "data_sha256": "",
+    "selected_candidate_id": "",
+    "covered_cell_ids": [],
+    "simulated_systems": [],
+    "uses_measured_metrics": false,
+    "user_approval": {
+      "approved": false,
+      "approved_by": "",
+      "approved_candidate_id": "",
+      "approved_data_sha256": "",
+      "evidence": ""
+    }
   },
   "player_metrics": {
     "measured": false,
@@ -295,10 +317,24 @@ An initialized but untouched scaffold returns a plan-gate error. This distinguis
 
 If active metrics are absent or stale, `score_status` must remain `provisional`. Greybox and dressed gates require `score_status: "measured"`, meaning the chosen candidate and scorecard were refreshed against current active-runtime measurements.
 
+For `phase: preview`:
+
+- measured player metrics and measured candidate scoring are required;
+- `design_preview.authored` must be true;
+- status must be `ready_for_review` or `approved`;
+- HTML/data paths, selected candidate, data SHA-256, and every manifest cell ID must be present;
+- simulated systems must cover traversal geometry, camera/visibility, routes/rewards, pacing, checkpoints/recovery, world landmarks, and any required grunt/Boss content;
+- `uses_measured_metrics` must be true;
+- CLI validation must find the referenced JSON and HTML, recompute the JSON SHA-256, and verify that the HTML embeds the current data, hash, selected candidate, and manifest cells;
+- user approval may remain false while the artifact is being presented.
+
 For `phase: greybox`:
 
 - `measured` must be true;
 - `measurement_sources` must be nonempty;
+- the HTML preview must be approved explicitly by the user;
+- approved candidate and preview-data SHA-256 must match the current preview;
+- approval evidence must be nonempty;
 - `runtime_load_passed` and `main_route_passed` must be true;
 - test commands, screenshots, movement trace, and playtest log must be present;
 - independent review must be complete;
@@ -342,6 +378,16 @@ python3 scripts/act_map_tool.py init \
 ```
 
 For an existing level, use `--mode redesign --source-scene <res://source.tscn>`. `--redesign-scene` remains an alias for `--output-scene`.
+
+Render the standalone HTML scene preview:
+
+```bash
+python3 scripts/act_map_tool.py preview \
+  --data <dir>/scene_preview_data.json \
+  --output <dir>/scene_preview.html
+```
+
+The renderer validates the preview JSON, embeds it into the offline HTML, prints its SHA-256, and never grants approval. Preview, greybox, and dressed CLI validation then re-reads those files; editing the JSON or leaving a stale HTML invalidates the gate even if the manifest was not updated.
 
 Validate:
 

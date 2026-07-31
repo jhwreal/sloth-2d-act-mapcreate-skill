@@ -18,6 +18,8 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("world/background", text)
         self.assertIn("grunt roster", text)
         self.assertIn("Boss mechanics", text)
+        self.assertIn("interactive HTML", text)
+        self.assertIn("explicit user approval", text)
         self.assertIn("--mode generate", text)
         self.assertNotIn("[TODO", text)
         self.assertNotIn("TODO:", text)
@@ -43,6 +45,16 @@ class SkillContractTests(unittest.TestCase):
         self.assertNotIn("/Users/", text)
         self.assertNotIn("john", text.lower())
 
+    def test_html_preview_template_is_offline_and_has_data_markers(self) -> None:
+        text = (
+            SKILL_ROOT / "assets" / "html-preview-template.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn("__ACT_PREVIEW_DATA_JSON__", text)
+        self.assertIn("__ACT_PREVIEW_DATA_SHA256__", text)
+        self.assertNotIn("https://", text)
+        self.assertNotIn("http://", text)
+        self.assertNotIn("<script src=", text)
+
     def test_expected_repositories_files_exist(self) -> None:
         expected = (
             "AGENTS.md",
@@ -56,6 +68,8 @@ class SkillContractTests(unittest.TestCase):
             "references/artifact-contract.md",
             "references/review-rubric.md",
             "references/star-tide-adapter.md",
+            "references/html-preview-gate.md",
+            "assets/html-preview-template.html",
         )
         for relative_path in expected:
             self.assertTrue((SKILL_ROOT / relative_path).is_file(), relative_path)

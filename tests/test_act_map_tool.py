@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -188,6 +189,133 @@ class ActMapToolTests(unittest.TestCase):
         )
         return manifest
 
+    def add_ready_preview(
+        self, manifest: Dict[str, Any], approved: bool = False
+    ) -> None:
+        selected = manifest["plan_evidence"]["selected_candidate_id"]
+        digest = "a" * 64
+        systems = [
+            "traversal_geometry",
+            "camera_and_visibility",
+            "routes_and_rewards",
+            "cell_pacing",
+            "checkpoints_and_recovery",
+            "world_landmarks",
+            "grunt_encounters",
+            "boss_encounter",
+        ]
+        manifest["design_preview"].update(
+            {
+                "authored": True,
+                "status": "approved" if approved else "ready_for_review",
+                "html_path": "docs/level_design/act_01/scene_preview.html",
+                "data_path": "docs/level_design/act_01/scene_preview_data.json",
+                "data_sha256": digest,
+                "selected_candidate_id": selected,
+                "covered_cell_ids": [
+                    cell["id"] for cell in manifest["cells"]
+                ],
+                "simulated_systems": systems,
+                "uses_measured_metrics": True,
+                "user_approval": {
+                    "approved": approved,
+                    "approved_by": "user" if approved else "",
+                    "approved_candidate_id": selected if approved else "",
+                    "approved_data_sha256": digest if approved else "",
+                    "evidence": (
+                        "user_message: approved the exact HTML preview"
+                        if approved
+                        else ""
+                    ),
+                },
+            }
+        )
+
+    def write_preview_artifacts(
+        self,
+        directory: Path,
+        manifest: Dict[str, Any],
+    ) -> tuple[Path, Path, str]:
+        selected = manifest["plan_evidence"]["selected_candidate_id"]
+        data = TOOL._build_preview_scaffold_data(
+            manifest["act_id"],
+            manifest["player_metrics"]["viewport_width"],
+            manifest["player_metrics"]["viewport_height"],
+        )
+        data["title"] = "Measured preview fixture"
+        data["revision"] = "test-01"
+        data["selected_candidate_id"] = selected
+        data["player"].update(
+            {
+                "width": 32.0,
+                "height": 48.0,
+                "run_speed": 240.0,
+                "jump_height": 64.0,
+                "jump_distance": 200.0,
+                "attack_reach": 72.0,
+            }
+        )
+        candidate = data["candidates"][0]
+        candidate["id"] = selected
+        candidate["label"] = "Balanced"
+        candidate["world"]["width"] = max(
+            cell["end_x"] for cell in manifest["cells"]
+        )
+        candidate["cells"] = [
+            {
+                "id": cell["id"],
+                "start_x": cell["start_x"],
+                "end_x": cell["end_x"],
+                "purpose": cell["purpose"],
+                "decision": cell["decision"],
+                "stage": cell["teaching_stage"],
+                "pressure": cell["pressure"],
+                "story_beat": cell["environment_story_beat"],
+                "landmark": cell["landmark"],
+            }
+            for cell in manifest["cells"]
+        ]
+        candidate["platforms"][0]["width"] = candidate["world"]["width"]
+        candidate["enemies"] = [
+            {
+                "id": "shield_clerk",
+                "x": 420.0,
+                "y": 295.0,
+                "activation_range": 96.0,
+            }
+        ]
+        candidate["bosses"] = [
+            {
+                "id": "archive_binder",
+                "x": 1040.0,
+                "y": 295.0,
+                "activation_range": 180.0,
+            }
+        ]
+
+        data_bytes = (
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        ).encode("utf-8")
+        digest = hashlib.sha256(data_bytes).hexdigest()
+        data_path = directory / "scene_preview_data.json"
+        html_path = directory / "scene_preview.html"
+        data_path.write_bytes(data_bytes)
+        html_path.write_text(
+            TOOL._render_preview_document(data, digest),
+            encoding="utf-8",
+        )
+        manifest["design_preview"].update(
+            {
+                "data_path": data_path.name,
+                "html_path": html_path.name,
+                "data_sha256": digest,
+            }
+        )
+        approval = manifest["design_preview"]["user_approval"]
+        if approval["approved"]:
+            approval["approved_data_sha256"] = digest
+        return data_path, html_path, digest
+
     def test_init_creates_scaffold_that_fails_until_authored(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             output = Path(temp_dir) / "act-package"
@@ -211,6 +339,12 @@ class ActMapToolTests(unittest.TestCase):
             self.assertIn("plan.scaffold_incomplete", validation.stdout)
             self.assertIn("metrics.unmeasured", validation.stdout)
             self.assertTrue(report_path.is_file())
+            self.assertTrue((output / "scene_preview_data.json").is_file())
+            self.assertTrue((output / "scene_preview.html").is_file())
+            self.assertIn(
+                "HTML DESIGN GATE",
+                (output / "scene_preview.html").read_text(encoding="utf-8"),
+            )
 
     def test_init_refuses_overwrite_and_preserves_unknown_file(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -372,6 +506,7 @@ class ActMapToolTests(unittest.TestCase):
 
     def test_greybox_gate_requires_runtime_evidence(self) -> None:
         manifest = self.measured_manifest()
+        self.add_ready_preview(manifest, approved=True)
         findings, _ = TOOL.validate_manifest_data(manifest, "greybox")
         codes = {finding.code for finding in findings}
         self.assertIn("evidence.gate_boolean", codes)
@@ -381,6 +516,7 @@ class ActMapToolTests(unittest.TestCase):
 
     def test_valid_greybox_passes(self) -> None:
         manifest = self.measured_manifest()
+        self.add_ready_preview(manifest, approved=True)
         manifest["phase"] = "greybox"
         manifest["validation_evidence"].update(
             {
@@ -407,6 +543,113 @@ class ActMapToolTests(unittest.TestCase):
         errors = [finding for finding in findings if finding.severity == "error"]
         self.assertEqual(errors, [], [finding.as_dict() for finding in findings])
 
+    def test_preview_gate_passes_before_user_approval(self) -> None:
+        manifest = self.measured_manifest()
+        self.add_ready_preview(manifest, approved=False)
+        findings, _ = TOOL.validate_manifest_data(manifest, "preview")
+        errors = [finding for finding in findings if finding.severity == "error"]
+        self.assertEqual(errors, [], [finding.as_dict() for finding in findings])
+
+    def test_greybox_gate_requires_explicit_user_preview_approval(self) -> None:
+        manifest = self.measured_manifest()
+        self.add_ready_preview(manifest, approved=False)
+        findings, _ = TOOL.validate_manifest_data(manifest, "greybox")
+        self.assertIn(
+            "preview.user_approval_required",
+            {finding.code for finding in findings},
+        )
+
+    def test_greybox_gate_rejects_stale_preview_approval(self) -> None:
+        manifest = self.measured_manifest()
+        self.add_ready_preview(manifest, approved=True)
+        manifest["design_preview"]["data_sha256"] = "b" * 64
+        findings, _ = TOOL.validate_manifest_data(manifest, "greybox")
+        self.assertIn(
+            "preview.stale_approval",
+            {finding.code for finding in findings},
+        )
+
+    def test_preview_command_generates_standalone_html_and_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output = Path(temp_dir) / "act-package"
+            initialized = self.init_package(output)
+            self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            data_path = output / "scene_preview_data.json"
+            data = json.loads(data_path.read_text(encoding="utf-8"))
+            data["selected_candidate_id"] = data["candidates"][0]["id"]
+            data["player"].update(
+                {
+                    "width": 32.0,
+                    "height": 48.0,
+                    "run_speed": 240.0,
+                    "jump_height": 64.0,
+                    "jump_distance": 180.0,
+                    "attack_reach": 72.0,
+                }
+            )
+            data_path.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            html_path = output / "approved-preview.html"
+            result = self.run_cli(
+                "preview",
+                "--data",
+                str(data_path),
+                "--output",
+                str(html_path),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertRegex(result.stdout, r"Preview data SHA-256: [a-f0-9]{64}")
+            html = html_path.read_text(encoding="utf-8")
+            self.assertIn("HTML DESIGN GATE", html)
+            self.assertNotIn(TOOL.PREVIEW_DATA_MARKER, html)
+            self.assertNotIn(TOOL.PREVIEW_HASH_MARKER, html)
+            self.assertIn(data["selected_candidate_id"], html)
+
+    def test_cli_preview_gate_checks_current_preview_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            manifest = self.measured_manifest()
+            self.add_ready_preview(manifest, approved=False)
+            self.write_preview_artifacts(directory, manifest)
+            manifest_path = directory / "act_manifest.json"
+            manifest_path.write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            result = self.run_cli(
+                "validate",
+                "--manifest",
+                str(manifest_path),
+                "--phase",
+                "preview",
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_cli_greybox_rejects_changed_preview_file_after_approval(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            manifest = self.measured_manifest()
+            self.add_ready_preview(manifest, approved=True)
+            data_path, _, _ = self.write_preview_artifacts(directory, manifest)
+            manifest_path = directory / "act_manifest.json"
+            manifest_path.write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            data_path.write_bytes(data_path.read_bytes() + b"\n")
+            result = self.run_cli(
+                "validate",
+                "--manifest",
+                str(manifest_path),
+                "--phase",
+                "greybox",
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("preview.data_file_hash_mismatch", result.stdout)
+            self.assertIn("preview.html_hash_mismatch", result.stdout)
+
     def test_source_and_redesign_scene_must_differ(self) -> None:
         manifest = self.measured_manifest()
         manifest["redesign_scene"] = manifest["source_scene"]
@@ -419,6 +662,7 @@ class ActMapToolTests(unittest.TestCase):
         manifest = self.measured_manifest()
         manifest.pop("task_mode")
         manifest.pop("design_context")
+        manifest.pop("design_preview")
         manifest["plan_evidence"].pop("context_path")
         for cell in manifest["cells"]:
             for key in (
@@ -435,6 +679,21 @@ class ActMapToolTests(unittest.TestCase):
         self.assertIn(
             "context.legacy_missing",
             {finding.code for finding in findings},
+        )
+        self.assertIn(
+            "preview.legacy_missing",
+            {finding.code for finding in findings},
+        )
+        greybox_findings, _ = TOOL.validate_manifest_data(
+            manifest, "greybox"
+        )
+        self.assertIn(
+            "preview.legacy_missing",
+            {
+                finding.code
+                for finding in greybox_findings
+                if finding.severity == "error"
+            },
         )
 
     def test_generate_init_allows_no_source_scene(self) -> None:

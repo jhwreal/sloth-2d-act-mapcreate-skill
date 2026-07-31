@@ -9,11 +9,12 @@
 5. Phase 3 — game-context synthesis and optional current-map audit
 6. Phase 4 — candidate generation and selection
 7. Phase 5 — authored package
-8. Phase 6 — protected greybox
-9. Phase 7 — runtime proof
-10. Phase 8 — adversarial review
-11. Phase 9 — scene dressing
-12. Write boundaries and stop conditions
+8. Phase 6 — interactive HTML design preview and user approval
+9. Phase 7 — protected greybox
+10. Phase 8 — runtime proof
+11. Phase 9 — adversarial review
+12. Phase 10 — scene dressing
+13. Write boundaries and stop conditions
 
 ## 1. Delivery modes
 
@@ -23,11 +24,11 @@ Determine the highest authorized phase before writing:
 | --- | --- | --- |
 | Explain or advise | Phase 0 summary | No |
 | Audit or diagnose | Phase 3 | No |
-| Generate/design or redesign plan | Phase 5 | Design documents only |
-| Rebuild, implement, or greybox | Phase 8 | Yes, in protected redesign files |
-| Dress, polish, or finish visuals | Phase 9 | Yes, after a passed greybox |
+| Generate/design or redesign plan | Phase 6 | HTML/design artifacts only |
+| Rebuild, implement, or greybox | Phase 6 until explicit preview approval; then Phase 9 | Only after approval, in protected redesign files |
+| Dress, polish, or finish visuals | Phase 10 | Yes, after an approved and passed greybox |
 
-“Automatic” means discover the target game's world/player/grunt/Boss inputs, make routine design choices, score candidates, and continue between safe gates. It does not authorize overwriting a formal scene, changing the controller, publishing, modifying a host project, inventing missing gameplay behavior, or importing unlicensed reference content.
+“Automatic” means discover the target game's world/player/grunt/Boss inputs, make routine design choices, score candidates, recommend one, and produce its interactive HTML preview without asking routine questions. It always stops for explicit user approval of the current preview hash. It does not authorize overwriting a formal scene, changing the controller, publishing, modifying a host project, inventing missing gameplay behavior, importing unlicensed reference content, or self-approving the design.
 
 For a strict read-only audit, do not run the scaffold command or write a Markdown report. Return findings in the response. Validate an existing manifest without `--report` only when reading that file is within scope. Do not launch Godot or an importer when it would create project caches or logs under a strict no-write request.
 
@@ -229,6 +230,7 @@ act_manifest.json
 act_redesign_plan.md
 act_validation_rules.md
 beat_sheet.csv
+candidate_scorecard.md
 combat_spacing_metrics.md
 current_act_audit.md
 game_context.md
@@ -236,13 +238,15 @@ jump_envelope.csv
 player_movement_metrics.md
 playtest_log.csv
 roster_boss_matrix.csv
+scene_preview_data.json
+scene_preview.html
 ```
 
 Keep the manifest as the machine-checkable summary and project-native data or `Resource` files as runtime truth. Do not force the generic manifest into runtime if the project already has a stronger schema.
 
 After completing context synthesis, the source audit when `task_mode` is `redesign`, all three candidate scores, selection, rationale, and synchronized beat sheet, set `plan_evidence.authored` to true and fill every associated evidence path. Do not set it true on the generated placeholder.
 
-Keep `plan_evidence.score_status` as `provisional` while measurement is absent or stale. Set it to `measured` only after refreshing the selected candidate and scorecard against current runtime traces. Greybox and dressed gates require `measured`.
+Keep `plan_evidence.score_status` as `provisional` while measurement is absent or stale. Set it to `measured` only after refreshing the selected candidate and scorecard against current runtime traces. Preview, greybox, and dressed gates require `measured`.
 
 Gate:
 
@@ -253,9 +257,43 @@ python3 <skill-dir>/scripts/act_map_tool.py validate \
   --report <package>/validation_report.md
 ```
 
-The untouched scaffold must fail with `plan.scaffold_incomplete`. An authored plan may warn that measurement is pending, but it must have no structural error. Warnings do not authorize greybox geometry claims.
+The untouched scaffold must fail with `plan.scaffold_incomplete`. An authored plan may warn that measurement is pending, but it must have no structural error. Warnings do not authorize preview fidelity or greybox geometry claims.
 
-## 8. Phase 6 — protected greybox
+## 8. Phase 6 — interactive HTML design preview and user approval
+
+Read `html-preview-gate.md`. Author `scene_preview_data.json` from the selected candidate and measured player envelope, then render the standalone preview:
+
+```bash
+python3 <skill-dir>/scripts/act_map_tool.py preview \
+  --data <package>/scene_preview_data.json \
+  --output <package>/scene_preview.html
+```
+
+The selected candidate preview must cover every cell and simulate:
+
+- traversal geometry;
+- camera and landing visibility;
+- main, optional, reward, and return routes;
+- pressure/recovery pacing;
+- checkpoints and recovery;
+- world landmarks and scene silhouette;
+- selected grunt encounters when present;
+- Boss arena and response loop when present.
+
+Set `design_preview.authored` true, `status` to `ready_for_review`, fill the selected candidate, cell IDs, simulated systems, paths, and preview-data SHA-256, and keep user approval false. Validate:
+
+```bash
+python3 <skill-dir>/scripts/act_map_tool.py validate \
+  --manifest <package>/act_manifest.json \
+  --phase preview \
+  --report <package>/preview_validation_report.md
+```
+
+Inspect the HTML, present it to the user, and stop. Do not create or modify Godot scene/data/runtime files in the same turn that first presents a preview revision.
+
+If the user requests changes, set `status` to `changes_requested`, revise the plan and preview, regenerate the hash, reset approval, and present the new revision. Begin Phase 7 only when the user explicitly approves the current candidate and hash. Record `approved_by: "user"` plus the approval evidence. Silence, automatic mode, validator success, or the agent's own score is not approval.
+
+## 9. Phase 7 — protected greybox
 
 Create:
 
@@ -285,7 +323,7 @@ Do not:
 
 Gate: all authored main-route geometry must validate against measured values, and the scene must load through the actual runtime path.
 
-## 9. Phase 7 — runtime proof
+## 10. Phase 8 — runtime proof
 
 Run the project-prescribed full check plus targeted tests. Then perform an actual main-route playthrough with public inputs.
 
@@ -317,7 +355,7 @@ python3 <skill-dir>/scripts/act_map_tool.py validate \
   --report <package>/validation_report.md
 ```
 
-## 10. Phase 8 — adversarial review
+## 11. Phase 9 — adversarial review
 
 Use independent read-only reviewers where available:
 
@@ -331,7 +369,7 @@ Merge findings by severity. Only the lead agent repairs P0/P1. Re-run targeted t
 
 Gate: `p0_open == 0` and `p1_open == 0`. P2/P3 may remain only with an explicit rationale and owner.
 
-## 11. Phase 9 — scene dressing
+## 12. Phase 10 — scene dressing
 
 Require a passed greybox or explicit user waiver. Freeze:
 
@@ -355,7 +393,7 @@ Create a per-cell dressing plan with:
 
 Reopen gameplay review if decoration changes visibility, apparent collision, timing, or navigation. Validate with `--phase dressed`.
 
-## 12. Write boundaries and stop conditions
+## 13. Write boundaries and stop conditions
 
 Stop and request direction only when:
 
@@ -363,8 +401,10 @@ Stop and request direction only when:
 - multiple active runtime paths conflict and choosing one would discard work;
 - controller changes are necessary to meet the desired map;
 - replacing the formal scene is required but not authorized;
+- the current HTML preview has not received explicit user approval;
+- the preview changed after approval and its SHA-256 no longer matches;
 - a reference source is missing and a guess would materially change the design;
 - the project requires external assets, licenses, credentials, or deployment authority;
 - a P0/P1 cannot be resolved within the user's scope.
 
-Continue with reasonable assumptions for reversible design details. Record each assumption in the package instead of interrupting the workflow.
+Continue with reasonable assumptions for reversible design details until the HTML preview is ready. The preview gate is intentionally blocking: present the artifact and wait rather than treating approval as a routine assumption.

@@ -24,6 +24,8 @@ Do not award points for:
 - unmeasured claims;
 - a metadata field that is not demonstrated at runtime;
 - planned features that are not present in the candidate.
+- HTML polish by itself when topology, encounters, or camera remain weak;
+- user approval of an older preview revision.
 
 Keep a scoring table with evidence and risk for every row. A score without evidence is provisional.
 
@@ -50,7 +52,9 @@ A candidate is not viable regardless of score when it:
 - treats the target world as cosmetic skin rather than a source of route and landmarks;
 - ignores the selected grunt roster's real movement, telegraph, counterplay, or terrain needs;
 - requires a player verb absent from the active controller;
+- labels an enemy or Boss action as a player verb, or calls passive exposition a player tutorial;
 - contradicts Boss arena/lifecycle requirements or first teaches a mandatory response in the lethal fight;
+- has no current interactive HTML preview approval before Godot implementation;
 - uses a partial slice to claim a full ACT.
 
 Repair the highest-scoring viable candidate. Do not select a higher numerical score that fails a critical gate.
@@ -77,6 +81,8 @@ Repair the highest-scoring viable candidate. Do not select a higher numerical sc
 - retry cost repeats a large mastered section;
 - target player cannot reasonably parse concurrent demands;
 - Boss exam relies on a rule not taught in the ACT.
+- a tutorial asks for, names, or implies a player action absent from the active build;
+- Godot implementation begins before explicit approval of the current HTML preview hash;
 - world, grunt, or Boss design is replaced by a recognizably reskinned classic structure.
 
 ### P2 — meaningful quality issue
@@ -108,6 +114,8 @@ Ask:
 - Is retry fast enough to try again?
 - Does an optional route look optional?
 - Does camera or decoration resemble a threat or platform?
+- Can I understand the HTML preview without reading the beat sheet?
+- Does any preview prompt imply an action the player does not possess?
 
 ### Pass B — ACT designer
 
@@ -123,6 +131,8 @@ Ask:
 - Does the climax use mastered verbs?
 - Are Boss responses foreshadowed and arena/lifecycle requirements honored?
 - Is the result original rather than recognizably imitative?
+- Does the HTML preview expose every cell and the real tradeoff, or hide weak design behind prose and art?
+- Does Boss foreshadowing teach a response principle without duplicating the full Boss or inventing a player verb?
 
 ### Pass C — Godot technical QA
 
